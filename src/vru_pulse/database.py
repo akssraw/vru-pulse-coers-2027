@@ -34,12 +34,36 @@ class DatabaseManager:
         finally:
             conn.close()
 
+    def _ensure_column_migrations(self, conn: sqlite3.Connection) -> None:
+        """Apply additive migrations cleanly on pre-existing SQLite databases."""
+        existing_tables = {
+            r["name"]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
+        }
+        if "analysis_sessions" in existing_tables:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(analysis_sessions);").fetchall()}
+            if "pilot_phase" not in cols:
+                conn.execute(
+                    "ALTER TABLE analysis_sessions ADD COLUMN pilot_phase TEXT NOT NULL DEFAULT 'Baseline';"
+                )
+            if "calibration_mode" not in cols:
+                conn.execute(
+                    "ALTER TABLE analysis_sessions ADD COLUMN calibration_mode TEXT NOT NULL DEFAULT 'Auto-Scale (3.5m Lane)';"
+                )
+        if "vru_events" in existing_tables:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(vru_events);").fetchall()}
+            if "clearance_m" not in cols:
+                conn.execute("ALTER TABLE vru_events ADD COLUMN clearance_m REAL;")
+            if "rel_speed_kmh" not in cols:
+                conn.execute("ALTER TABLE vru_events ADD COLUMN rel_speed_kmh REAL;")
+
     def init_db(self, reset: bool = False) -> None:
         """Create schema and analytical SQL views; optionally wipe existing DB."""
         if reset and self.db_path.exists():
             self.db_path.unlink()
         schema_sql = SQL_SCHEMA_PATH.read_text(encoding="utf-8")
         with self.connect() as conn:
+            self._ensure_column_migrations(conn)
             conn.executescript(schema_sql)
 
     def fetch_all(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
@@ -107,14 +131,17 @@ class DatabaseManager:
         avg_luminance: float,
         avg_glare_ratio: float,
         visibility_rating: str,
+        pilot_phase: str = "Baseline",
+        calibration_mode: str = "Auto-Scale (3.5m Lane)",
     ) -> int:
         """Record an analysis session and return its primary key."""
         sql = """
             INSERT INTO analysis_sessions (
                 corridor_id, source_name, source_mode, lighting_condition,
-                frames_analyzed, fps, avg_luminance, avg_glare_ratio, visibility_rating
+                frames_analyzed, fps, avg_luminance, avg_glare_ratio,
+                visibility_rating, pilot_phase, calibration_mode
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
         with self.connect() as conn:
             cur = conn.execute(
@@ -129,27 +156,39 @@ class DatabaseManager:
                     avg_luminance,
                     avg_glare_ratio,
                     visibility_rating,
+                    pilot_phase,
+                    calibration_mode,
                 ),
             )
             return int(cur.lastrowid)
 
     def insert_events(self, events: Iterable[dict[str, Any]]) -> int:
         """Bulk insert detected or simulated VRU events."""
-        event_list = list(events)
-        if not event_list:
+        raw_list = list(events)
+        if not raw_list:
             return 0
+        event_list = [
+            {
+                "clearance_m": None,
+                "rel_speed_kmh": None,
+                **ev,
+            }
+            for ev in raw_list
+        ]
         sql = """
             INSERT INTO vru_events (
                 session_id, corridor_id, frame_idx, timestamp_sec,
                 lighting_condition, vru_type, conflict_type, severity_score,
-                min_gap_norm, ttc_proxy_sec, luminance_score, glare_ratio,
-                helmet_status, detector_confidence, source_mode, notes
+                min_gap_norm, clearance_m, rel_speed_kmh, ttc_proxy_sec,
+                luminance_score, glare_ratio, helmet_status,
+                detector_confidence, source_mode, notes
             )
             VALUES (
                 :session_id, :corridor_id, :frame_idx, :timestamp_sec,
                 :lighting_condition, :vru_type, :conflict_type, :severity_score,
-                :min_gap_norm, :ttc_proxy_sec, :luminance_score, :glare_ratio,
-                :helmet_status, :detector_confidence, :source_mode, :notes
+                :min_gap_norm, :clearance_m, :rel_speed_kmh, :ttc_proxy_sec,
+                :luminance_score, :glare_ratio, :helmet_status,
+                :detector_confidence, :source_mode, :notes
             );
         """
         with self.connect() as conn:
@@ -258,3 +297,64 @@ class DatabaseManager:
     def get_lighting_breakdown_df(self) -> pd.DataFrame:
         """Fetch the lighting x VRU conflict SQL view."""
         return self.fetch_df("SELECT * FROM vw_lighting_conflict_breakdown;")
+
+    def get_pilot_comparison_df(self) -> pd.DataFrame:
+        """Fetch Baseline vs Post-Intervention pilot comparison SQL view."""
+        return self.fetch_df("SELECT * FROM vw_pilot_impact_comparison;")
+
+    @staticmethod
+    def _df_to_markdown(df: pd.DataFrame) -> str:
+        """Render a DataFrame as a GitHub-flavored Markdown table without extra deps."""
+        if df.empty:
+            return "_No rows available._"
+        cols = [str(c) for c in df.columns]
+        header = "| " + " | ".join(cols) + " |"
+        sep = "| " + " | ".join("---" for _ in cols) + " |"
+        rows = [
+            "| " + " | ".join(str(val) for val in row) + " |"
+            for row in df.itertuples(index=False, name=None)
+        ]
+        return "\n".join([header, sep, *rows])
+
+    def export_pilot_audit_markdown(self) -> str:
+        """Build a concise Markdown road-safety audit report from live SQLite tables."""
+        summary = self.get_corridor_summary_df()
+        interventions = self.fetch_all(
+            """
+            SELECT c.name, i.target_pillar, i.recommended_action,
+                   i.deployer_agency, i.estimated_cost_inr, i.status
+            FROM interventions i
+            JOIN corridors c ON i.corridor_id = c.corridor_id
+            ORDER BY i.estimated_cost_inr ASC;
+            """
+        )
+        pilot_df = self.get_pilot_comparison_df()
+        total_budget = sum(int(r["estimated_cost_inr"]) for r in interventions)
+
+        summary_cols = [
+            "corridor_id",
+            "name",
+            "vru_risk_index",
+            "total_events",
+            "near_miss_count",
+            "low_light_events",
+            "no_helmet_count",
+        ]
+        lines = [
+            "# VRU-Pulse Pilot Road Safety Audit Report (Theme 02)",
+            "",
+            "## 1. Corridor Risk Ranking (`vw_corridor_risk_summary`)",
+            self._df_to_markdown(summary[summary_cols]) if not summary.empty else "_No corridor telemetry available._",
+            "",
+            "## 2. Baseline vs. Post-Intervention Pilot Tracking (`vw_pilot_impact_comparison`)",
+            self._df_to_markdown(pilot_df),
+            "",
+            f"## 3. Recommended Theme 02 Interventions (Total Est. Budget: INR {total_budget:,})",
+        ]
+        for item in interventions:
+            lines.append(
+                f"- **{item['name']}** [{item['target_pillar']} | {item['status']}] — "
+                f"{item['recommended_action']} (*Deployer:* {item['deployer_agency']}, "
+                f"*Est. Cost:* INR {int(item['estimated_cost_inr']):,})"
+            )
+        return "\n".join(lines) + "\n"

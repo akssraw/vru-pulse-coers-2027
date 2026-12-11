@@ -24,16 +24,16 @@
         │
         ├──► visibility.py (OpenCV: Mean Luminance, Night Glare Ratio, Rain/Motion Blur)
         │
-        └──► cv_analyzer.py (YOLOv8n + ByteTrack)
+        └──► cv_analyzer.py (YOLOv8n + SimpleTrackAssigner + Fine-Tuned Helmet Classifier)
                   │
-                  └──► conflict_math.py (Rider-Motorcycle Pairing, Triple-Riding,
-                                         Close-Pass Gap, TTC Proxy, Crossing Risk)
+                  ├──► conflict_math.py (Rider Pairing, Depth y2 Guard, Close-Pass & Crossing Risk)
+                  └──► calibration.py (4-Point Homography / Vehicle-Scale Meter & km/h Estimator)
                             │
                             ▼
                   [SQLite: data/vru_pulse.db]
-                  ├── corridors, analysis_sessions, vru_events
-                  ├── historical_crashes, interventions, benchmark_runs
-                  └── Views: vw_corridor_risk_summary, vw_lighting_conflict_breakdown
+                  ├── corridors, analysis_sessions (Baseline vs Post-Intervention), vru_events
+                  ├── historical_crashes, real_crash_records, osm_infrastructure, interventions
+                  └── Views: vw_corridor_risk_summary, vw_lighting_conflict_breakdown, vw_pilot_impact_comparison
                             │
                             ▼
                   [app.py: 5-Tab Streamlit Dashboard]
@@ -91,12 +91,12 @@ streamlit run app.py
 ## 6. Results, Conditions & Honest Failure Modes (Rule 02)
 
 * **Verified Test & Stress-Test Results:**
-  * Automated suite: **13 / 13 tests passed** (`pytest -v` — verified after final edits), covering SQLite schema & views, rider-motorcycle pairing, ground-plane `y2` depth alignment, bicycle vs. motorcycle separation, `SimpleTrackAssigner`, triple-riding & close-pass/TTC math, visibility scoring, open-dataset manifest helpers, custom `YOLOv8n-cls` rider-crop inference, and end-to-end video logging.
+  * Automated suite: **16 / 16 tests passed** (`pytest -v` — verified after final edits), covering SQLite schema & views, rider-motorcycle pairing, ground-plane `y2` depth alignment, bicycle vs. motorcycle separation, `SimpleTrackAssigner`, 4-point road homography & vehicle-scale meter/speed calibration, pilot audit report export, triple-riding & close-pass/TTC math, visibility scoring, open-dataset manifest helpers, custom `YOLOv8n-cls` rider-crop inference, and end-to-end video logging.
   * **Fine-Tuned Helmet Model (`models/helmet_yolov8.pt`, `YOLOv8n-cls`) vs. Heuristic Baseline (171 Held-Out Test Crops, `CC-BY-4.0`):**
     * *Daylight Held-Out Test:* Accuracy `92.07%` (vs. `59.87%` heuristic), Precision `86.27%` (vs. `38.81%`), Recall `88.00%` (vs. `54.17%`), `5.64 ms/crop` (`0.65` Rule-02 uncertainty gate).
     * *Low-Light / Dusk-Blur Test:* Accuracy `93.67%` (vs. `62.5%` on just 8/171 heuristic guesses), Precision `91.11%` (vs. `0.0%`), Recall `87.23%` (vs. `0.0%`), Coverage `92.40%` (vs. `4.68%` heuristic), `5.57 ms/crop`.
   * Real Open-License Video Runs (`CV_VIDEO`):
-    * `yt_indian_footpath_road.mp4` (`Session 16`, `Custom Helmet CV = True`): `220` frames analyzed (`stride=6`), `109` VRU events logged (`47` No-Helmet flags, `34` Pedestrian Crossing-Conflicts, `19` Two-Wheeler Close-Passes, `6` Low-Visibility-Exposure, `3` Triple-Riding; `95.44 ms/frame` avg CPU latency).
+    * `yt_indian_footpath_road.mp4` (`Session 17`, `Custom Helmet CV = True`, `Auto-Scale 3.5m Lane`): `220` frames analyzed (`stride=6`), `109` VRU events logged (`47` No-Helmet flags, `34` Pedestrian Crossing-Conflicts avg `0.92m` / `18.4 km/h`, `19` Two-Wheeler Close-Passes avg `0.41m`, `6` Low-Visibility-Exposure, `3` Triple-Riding; `102.89 ms/frame` avg CPU latency).
     * `Street_in_Mumbai_01.webm` (CC0): `165` frames analyzed (`stride=4`), `32` VRU conflict/low-light events logged, `Night (Lum=64.27)`, `107.06 ms/frame` avg CPU latency.
     * `intel_person_bicycle_car.mp4` (Apache-2.0): `162` frames analyzed (`stride=4`), `0` false-positive events (bicycle rider cleanly excluded from motorcycle helmet flags), `Day (Lum=135.58)`, `79.86 ms/frame`.
   * Visibility stress-frame latency (CPU): `2.89 ms/frame` (Daylight Clear), `2.94 ms/frame` (Night Headlight Glare), and `3.09 ms/frame` (Rain / Motion Blur).

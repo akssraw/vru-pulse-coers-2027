@@ -92,6 +92,8 @@ def run_synthetic_scenario(
         lum = round(rng.uniform(*profile["lum_range"]), 2)
         glare = round(rng.uniform(*profile["glare_range"]), 4)
         min_gap = round(rng.uniform(0.015, 0.082), 4) if conflict_type in {"Close-Pass", "Crossing-Conflict"} else None
+        clearance_m = round(min_gap * 16.5, 2) if min_gap is not None else None
+        rel_speed_kmh = round(rng.uniform(18.0, 46.0), 1) if min_gap is not None else None
         ttc = round(rng.uniform(0.5, 2.2), 2) if min_gap is not None else None
         base_sev = 0.72 if profile["lighting"] in {"Night", "Rain/Blur"} else 0.54
         severity = round(min(0.98, max(0.32, base_sev + rng.uniform(-0.14, 0.22))), 3)
@@ -107,6 +109,8 @@ def run_synthetic_scenario(
                 "conflict_type": conflict_type,
                 "severity_score": severity,
                 "min_gap_norm": min_gap,
+                "clearance_m": clearance_m,
+                "rel_speed_kmh": rel_speed_kmh,
                 "ttc_proxy_sec": ttc,
                 "luminance_score": lum,
                 "glare_ratio": glare,

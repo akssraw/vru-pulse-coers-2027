@@ -7,6 +7,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from vru_pulse.calibration import HomographyCalibrator
 from vru_pulse.config import CUSTOM_HELMET_MODEL_PATH, DB_PATH, MODELS_DIR, VIDEOS_DIR
 
 _yolo_cfg = MODELS_DIR / ".ultralytics"
@@ -181,6 +182,39 @@ def _render_video_analyzer_tab(db: DatabaseManager, corridors_df: pd.DataFrame) 
     chosen_corr_label = col_a.selectbox("Assign Video to Corridor", list(corr_map.keys()))
     frame_stride = col_b.slider("Process Every Nth Frame", min_value=1, max_value=10, value=3)
     max_frames = col_c.slider("Max Processed Frames", min_value=20, max_value=400, value=120, step=20)
+
+    col_p1, col_p2 = st.columns(2)
+    pilot_phase = col_p1.selectbox(
+        "Pilot Phase Tag (for Before-vs-After Impact Evaluation)",
+        ["Baseline", "Post-Intervention", "Monitoring"],
+    )
+    cal_choice = col_p2.selectbox(
+        "Camera-Plane Meter Calibration",
+        ["Auto-Scale (3.5m IRC Lane)", "4-Point Road Homography"],
+    )
+    homography_obj: HomographyCalibrator | None = None
+    if cal_choice == "4-Point Road Homography":
+        with st.expander("4-Point Lane Homography Coordinates (px -> meters)", expanded=True):
+            pts_text = st.text_input(
+                "4 clockwise pixel points (x1,y1; x2,y2; x3,y3; x4,y4)",
+                value="220,300; 440,300; 580,460; 80,460",
+            )
+            cw_col, cl_col = st.columns(2)
+            lane_w = cw_col.number_input("Physical Lane Width (m)", min_value=1.5, max_value=15.0, value=3.5)
+            lane_l = cl_col.number_input("Physical Stretch Length (m)", min_value=2.0, max_value=40.0, value=10.0)
+            try:
+                parsed_pts = [
+                    tuple(float(v.strip()) for v in pair.split(","))
+                    for pair in pts_text.split(";")
+                    if pair.strip()
+                ]
+                if len(parsed_pts) == 4 and all(len(p) == 2 for p in parsed_pts):
+                    homography_obj = HomographyCalibrator.from_correspondences(
+                        parsed_pts, lane_width_m=float(lane_w), stretch_length_m=float(lane_l)
+                    )
+            except Exception as exc:
+                st.warning(f"Invalid homography points ({exc}); falling back to Auto-Scale.")
+
     roi_y_min_pct, roi_y_max_pct = st.slider(
         "Carriageway Vertical ROI (% of frame height, filters footbridges/sky)",
         min_value=0,
@@ -219,6 +253,9 @@ def _render_video_analyzer_tab(db: DatabaseManager, corridors_df: pd.DataFrame) 
                         max_frames=max_frames,
                         roi_y_min_norm=roi_y_min_pct / 100.0,
                         roi_y_max_norm=roi_y_max_pct / 100.0,
+                        pilot_phase=pilot_phase,
+                        homography=homography_obj,
+                        calibration_mode=cal_choice,
                     )
                     st.success(
                         f"Session #{result.session_id} complete: analyzed {result.frames_analyzed} frames "
@@ -238,8 +275,9 @@ def _render_video_analyzer_tab(db: DatabaseManager, corridors_df: pd.DataFrame) 
     st.markdown("**Recent Analysis Sessions (SQL `analysis_sessions`)**")
     sessions_df = db.fetch_df(
         """
-        SELECT session_id, corridor_id, source_name, source_mode, lighting_condition,
-               frames_analyzed, avg_luminance, avg_glare_ratio, visibility_rating, created_at
+        SELECT session_id, corridor_id, source_name, source_mode, pilot_phase,
+               calibration_mode, lighting_condition, frames_analyzed,
+               avg_luminance, visibility_rating, created_at
         FROM analysis_sessions
         ORDER BY session_id DESC
         LIMIT 15;
@@ -274,6 +312,19 @@ def _render_interventions_tab(db: DatabaseManager) -> None:
                 title="Conflict Types Across Lighting Regimes",
             )
             st.plotly_chart(fig_type, width="stretch")
+
+    st.markdown("**Before vs. After Pilot Impact Evaluation (`vw_pilot_impact_comparison`)**")
+    pilot_df = db.get_pilot_comparison_df()
+    if not pilot_df.empty:
+        st.dataframe(pilot_df, width="stretch")
+
+    report_md = db.export_pilot_audit_markdown()
+    st.download_button(
+        label="Download Pilot Road Safety Audit Report (.md)",
+        data=report_md,
+        file_name="vru_pulse_pilot_audit_report.md",
+        mime="text/markdown",
+    )
 
     st.markdown("**SQL-Generated Engineering, Visibility & Behavior Interventions**")
     int_df = db.fetch_df(

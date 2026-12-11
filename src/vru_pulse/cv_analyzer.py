@@ -14,6 +14,11 @@ os.environ.setdefault("MKL_NUM_THREADS", "2")
 import cv2
 import numpy as np
 
+from .calibration import (
+    HomographyCalibrator,
+    compute_clearance_and_speed,
+    estimate_meters_per_pixel,
+)
 from .config import (
     COCO_CLASSES,
     CUSTOM_HELMET_MODEL_PATH,
@@ -27,6 +32,7 @@ from .conflict_math import (
     BoxDetection,
     ConflictObservation,
     SimpleTrackAssigner,
+    box_edge_distance,
     classify_headgear_heuristic,
     evaluate_vru_conflicts,
     pair_riders_and_motorcycles,
@@ -104,6 +110,7 @@ def _draw_overlays(
     detections: list[BoxDetection],
     observations: list[ConflictObservation],
     vis: VisibilityMetrics,
+    meters_per_px: float | None = None,
 ) -> np.ndarray:
     """Render color-coded bounding boxes, conflict vectors, and visibility HUD."""
     canvas = frame.copy()
@@ -142,7 +149,11 @@ def _draw_overlays(
             vc = ((vx1 + vx2) // 2, (vy1 + vy2) // 2)
             oc = ((ox1 + ox2) // 2, (oy1 + oy2) // 2)
             cv2.line(canvas, vc, oc, (0, 0, 255), 2)
-        alert = f"{obs.conflict_type} ({obs.severity_score:.2f})"
+        if obs.clearance_m is not None:
+            speed_part = f" | {obs.rel_speed_kmh:.0f} km/h" if obs.rel_speed_kmh else ""
+            alert = f"{obs.conflict_type} (~{obs.clearance_m:.1f}m{speed_part})"
+        else:
+            alert = f"{obs.conflict_type} ({obs.severity_score:.2f})"
         cv2.putText(
             canvas,
             alert,
@@ -155,11 +166,12 @@ def _draw_overlays(
         )
 
     # Top-left HUD badge
+    scale_tag = f" | Scale: {meters_per_px*100:.1f} cm/px" if meters_per_px else ""
     hud_lines = [
         f"Lighting: {vis.lighting_condition} | Lum: {vis.mean_luminance:.0f}/255 | Glare: {vis.glare_ratio:.3f}",
-        f"Visibility: {vis.visibility_rating} | Active Alerts: {len(observations)}",
+        f"Visibility: {vis.visibility_rating} | Alerts: {len(observations)}{scale_tag}",
     ]
-    cv2.rectangle(canvas, (8, 8), (520, 58), (20, 24, 32), -1)
+    cv2.rectangle(canvas, (8, 8), (585, 58), (20, 24, 32), -1)
     for idx, text in enumerate(hud_lines):
         cv2.putText(
             canvas,
@@ -185,6 +197,9 @@ def analyze_video_file(
     save_annotated_video: bool = True,
     roi_y_min_norm: float = 0.08,
     roi_y_max_norm: float = 0.98,
+    pilot_phase: str = "Baseline",
+    homography: HomographyCalibrator | None = None,
+    calibration_mode: str | None = None,
 ) -> VideoAnalysisResult:
     """Run YOLOv8 + OpenCV visibility/conflict analysis and log results to SQLite."""
     src_path = Path(video_path)
@@ -209,6 +224,8 @@ def analyze_video_file(
     target_classes = list(COCO_CLASSES.keys())
     tracker = SimpleTrackAssigner()
     prev_gaps: dict[tuple[str, int, int], float] = {}
+    prev_gaps_m: dict[tuple[str, str, int], float] = {}
+    cal_mode = calibration_mode or (homography.mode_label if homography else "Auto-Scale (3.5m Lane)")
     cooldown_sec = 1.5
     last_logged: dict[tuple[str, str, int], float] = {}
 
@@ -311,6 +328,7 @@ def analyze_video_file(
                             helmet_predictions[rider.track_id] = classify_headgear_heuristic(crop)
 
             timestamp_sec = round(frame_idx / max(fps, 1.0), 2)
+            dt_sec = stride / max(fps, 1.0)
             observations, prev_gaps = evaluate_vru_conflicts(
                 rider_groups=rider_groups,
                 pedestrians=pedestrians,
@@ -318,11 +336,46 @@ def analyze_video_file(
                 frame_shape=(height, width),
                 visibility_risk_score=vis.visibility_risk_score,
                 prev_pair_gaps=prev_gaps,
-                dt_sec=stride / max(fps, 1.0),
+                dt_sec=dt_sec,
                 helmet_predictions=helmet_predictions,
                 roi_y_min_norm=roi_y_min_norm,
                 roi_y_max_norm=roi_y_max_norm,
             )
+
+            meters_per_px = estimate_meters_per_pixel(detections, width)
+            enriched_observations: list[ConflictObservation] = []
+            for obs in observations:
+                bucket = int(obs.vru_box[0] // 80)
+                pair_m_key = (obs.conflict_type, obs.vru_type, bucket)
+                edge_px = box_edge_distance(obs.vru_box, obs.other_box) if obs.other_box is not None else None
+                clr_m, spd_kmh = compute_clearance_and_speed(
+                    vru_box=obs.vru_box,
+                    other_box=obs.other_box,
+                    edge_dist_px=edge_px,
+                    prev_gap_m=prev_gaps_m.get(pair_m_key),
+                    dt_sec=dt_sec,
+                    meters_per_px=meters_per_px,
+                    homography=homography,
+                )
+                if clr_m is not None:
+                    prev_gaps_m[pair_m_key] = clr_m
+                enriched_observations.append(
+                    ConflictObservation(
+                        vru_type=obs.vru_type,
+                        conflict_type=obs.conflict_type,
+                        severity_score=obs.severity_score,
+                        min_gap_norm=obs.min_gap_norm,
+                        ttc_proxy_sec=obs.ttc_proxy_sec,
+                        helmet_status=obs.helmet_status,
+                        confidence=obs.confidence,
+                        vru_box=obs.vru_box,
+                        other_box=obs.other_box,
+                        notes=obs.notes,
+                        clearance_m=clr_m,
+                        rel_speed_kmh=spd_kmh,
+                    )
+                )
+            observations = enriched_observations
 
             # Deduplicate contiguous frame alerts into clean incident episodes for SQL
             for obs in observations:
@@ -340,6 +393,8 @@ def analyze_video_file(
                             "conflict_type": obs.conflict_type,
                             "severity_score": obs.severity_score,
                             "min_gap_norm": obs.min_gap_norm,
+                            "clearance_m": obs.clearance_m,
+                            "rel_speed_kmh": obs.rel_speed_kmh,
                             "ttc_proxy_sec": obs.ttc_proxy_sec,
                             "luminance_score": vis.mean_luminance,
                             "glare_ratio": vis.glare_ratio,
@@ -351,7 +406,7 @@ def analyze_video_file(
                     )
 
             if writer is not None or observations:
-                annotated = _draw_overlays(frame, detections, observations, vis)
+                annotated = _draw_overlays(frame, detections, observations, vis, meters_per_px=meters_per_px)
                 if writer is not None:
                     writer.write(annotated)
                 if observations:
@@ -391,6 +446,8 @@ def analyze_video_file(
         avg_luminance=avg_lum,
         avg_glare_ratio=avg_glare,
         visibility_rating=vis_rating,
+        pilot_phase=pilot_phase,
+        calibration_mode=cal_mode,
     )
 
     for ev in pending_events:

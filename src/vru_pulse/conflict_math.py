@@ -60,6 +60,8 @@ class ConflictObservation:
     vru_box: tuple[float, float, float, float]
     other_box: tuple[float, float, float, float] | None
     notes: str
+    clearance_m: float | None = None
+    rel_speed_kmh: float | None = None
 
 
 def box_edge_distance(

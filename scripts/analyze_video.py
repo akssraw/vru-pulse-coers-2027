@@ -16,6 +16,12 @@ def main() -> None:
     parser.add_argument("--stride", type=int, default=2, help="Process every Nth frame.")
     parser.add_argument("--conf", type=float, default=0.25, help="YOLO detection confidence threshold.")
     parser.add_argument("--max-frames", type=int, default=300, help="Maximum processed frames.")
+    parser.add_argument(
+        "--pilot-phase",
+        default="Baseline",
+        choices=["Baseline", "Post-Intervention", "Monitoring"],
+        help="Pilot phase tag for before-vs-after SQL comparison.",
+    )
     parser.add_argument("--db-path", default=str(DB_PATH), help="Path to SQLite DB file.")
     args = parser.parse_args()
 
@@ -28,6 +34,7 @@ def main() -> None:
         frame_stride=args.stride,
         conf_threshold=args.conf,
         max_frames=args.max_frames,
+        pilot_phase=args.pilot_phase,
     )
     print(f"Session ID       : {result.session_id}")
     print(f"Corridor         : {result.corridor_id}")

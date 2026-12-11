@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS analysis_sessions (
     avg_luminance REAL NOT NULL DEFAULT 0.0,
     avg_glare_ratio REAL NOT NULL DEFAULT 0.0,
     visibility_rating TEXT NOT NULL,
+    pilot_phase TEXT NOT NULL DEFAULT 'Baseline' CHECK(pilot_phase IN ('Baseline', 'Post-Intervention', 'Monitoring')),
+    calibration_mode TEXT NOT NULL DEFAULT 'Auto-Scale (3.5m Lane)',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -47,6 +49,8 @@ CREATE TABLE IF NOT EXISTS vru_events (
     )),
     severity_score REAL NOT NULL CHECK(severity_score >= 0.0 AND severity_score <= 1.0),
     min_gap_norm REAL,
+    clearance_m REAL,
+    rel_speed_kmh REAL,
     ttc_proxy_sec REAL,
     luminance_score REAL,
     glare_ratio REAL,
@@ -202,3 +206,30 @@ SELECT
 FROM vru_events
 GROUP BY lighting_condition, vru_type, conflict_type, source_mode
 ORDER BY event_count DESC;
+
+-- Analytical View 3: Baseline vs. Post-Intervention Pilot Impact Comparison
+CREATE VIEW IF NOT EXISTS vw_pilot_impact_comparison AS
+SELECT
+    c.corridor_id,
+    c.name AS corridor_name,
+    s.pilot_phase,
+    s.source_mode,
+    COUNT(DISTINCT s.session_id) AS sessions_count,
+    COALESCE(SUM(s.frames_analyzed), 0) AS total_frames,
+    COUNT(e.event_id) AS total_events,
+    ROUND(
+        CASE WHEN COALESCE(SUM(s.frames_analyzed), 0) > 0
+             THEN (COUNT(e.event_id) * 100.0) / SUM(s.frames_analyzed)
+             ELSE 0.0
+        END,
+        2
+    ) AS events_per_100_frames,
+    ROUND(AVG(e.clearance_m), 2) AS avg_clearance_m,
+    ROUND(AVG(e.severity_score), 3) AS avg_severity,
+    ROUND(AVG(s.avg_luminance), 1) AS avg_luminance,
+    SUM(CASE WHEN e.helmet_status = 'No-Helmet' THEN 1 ELSE 0 END) AS no_helmet_events
+FROM analysis_sessions s
+JOIN corridors c ON s.corridor_id = c.corridor_id
+LEFT JOIN vru_events e ON s.session_id = e.session_id
+GROUP BY c.corridor_id, c.name, s.pilot_phase, s.source_mode
+ORDER BY c.corridor_id, s.pilot_phase;
