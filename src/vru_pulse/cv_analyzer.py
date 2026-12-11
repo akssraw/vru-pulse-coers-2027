@@ -285,18 +285,28 @@ def analyze_video_file(
                         if rider.track_id is None:
                             continue
                         rx1, ry1, rx2, ry2 = [int(v) for v in rider.xyxy]
-                        head_y2 = ry1 + max(18, int((ry2 - ry1) * 0.30))
-                        crop = frame[max(0, ry1):min(height, head_y2), max(0, rx1):min(width, rx2)]
+                        rw = max(1, rx2 - rx1)
+                        rh = max(1, ry2 - ry1)
+                        pad_x = int(0.10 * rw)
+                        head_y1 = max(0, ry1 - int(0.05 * rh))
+                        head_y2 = min(height, ry1 + max(20, int(rh * 0.36)))
+                        crop = frame[head_y1:head_y2, max(0, rx1 - pad_x):min(width, rx2 + pad_x)]
                         if helmet_model is not None and crop.size > 0:
-                            h_res = helmet_model.predict(crop, conf=0.35, verbose=False)
-                            if h_res and h_res[0].boxes is not None and len(h_res[0].boxes) > 0:
-                                cls_idx = int(h_res[0].boxes.cls[0].item())
-                                label = str(h_res[0].names.get(cls_idx, "Unknown")).lower()
-                                helmet_predictions[rider.track_id] = (
-                                    "No-Helmet" if "no" in label or "without" in label else "Helmet"
-                                )
-                            else:
+                            if crop.shape[0] < 18 or crop.shape[1] < 18:
                                 helmet_predictions[rider.track_id] = "Unknown"
+                            else:
+                                h_res = helmet_model.predict(crop, conf=0.35, verbose=False)
+                                pred_label = "Unknown"
+                                if h_res and getattr(h_res[0], "probs", None) is not None:
+                                    probs = h_res[0].probs
+                                    if float(probs.top1conf) >= 0.65:
+                                        cls_name = str(h_res[0].names.get(int(probs.top1), "Unknown")).lower()
+                                        pred_label = "No-Helmet" if "no" in cls_name or "without" in cls_name else "Helmet"
+                                elif h_res and h_res[0].boxes is not None and len(h_res[0].boxes) > 0:
+                                    cls_idx = int(h_res[0].boxes.cls[0].item())
+                                    label = str(h_res[0].names.get(cls_idx, "Unknown")).lower()
+                                    pred_label = "No-Helmet" if "no" in label or "without" in label else "Helmet"
+                                helmet_predictions[rider.track_id] = pred_label
                         else:
                             helmet_predictions[rider.track_id] = classify_headgear_heuristic(crop)
 

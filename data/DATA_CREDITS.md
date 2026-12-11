@@ -25,7 +25,10 @@ All external assets below were gathered from publicly accessible open APIs and p
 - **`Street_in_Mumbai_01.webm`** (8.73 MB) — Author: Nicolas Vigier | License: CC0 ([Source](https://commons.wikimedia.org/wiki/File:Street_in_Mumbai_(video)_01.webm))
 - **`yt_indian_footpath_road.mp4`** (31.51 MB, 720p) — *"Footpath Empty, Road Full"* | Creator: Roam Frame | User-provided evaluation clip ([Source](https://youtu.be/5hC_nBT6gUw))
 
-## 4. Optional Gated Indian Datasets (Manual Download Only)
+## 4. Fine-Tuning Dataset (`data/training/`)
+- **`shravya11/bike-helmet-dataset`** (curated by Syed Salman Reza) — License: **CC-BY-4.0 / Public Domain** ([Source](https://huggingface.co/datasets/shravya11/bike-helmet-dataset)). Used to fine-tune `models/helmet_yolov8.pt` (`YOLOv8n-cls`) on `helmet` vs. `no_helmet` rider crops with synthetic dusk/blur augmentation.
+
+## 5. Optional Gated Indian Datasets (Manual Download Only)
 These well-known research datasets require portal registration/login and were **not** auto-scraped:
 - **Indian Driving Dataset (IDD)** — IIIT Hyderabad: `https://idd.insaan.iiit.ac.in/`
 - **OGD Platform India (MoRTH Road Accidents)** — Government of India: `https://data.gov.in/`

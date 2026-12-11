@@ -9,9 +9,12 @@ __pycache__/
 *.sqlite
 *.sqlite3
 models/*.pt
+!models/helmet_yolov8.pt
 models/.ultralytics/
 data/uploads/
 data/outputs/
+data/training/
+runs/
 data/videos/*.mp4
 data/videos/*.webm
 data/videos/*.avi

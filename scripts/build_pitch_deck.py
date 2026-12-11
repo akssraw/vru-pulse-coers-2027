@@ -133,15 +133,15 @@ def build_deck() -> Path:
     s5 = prs.slides.add_slide(blank)
     _style_bg(s5, LIGHT_BG)
     _add_header(s5, "Working PoC & Rule-02 Honest Audit (Real Road Footage)", "SLIDE 5 / 9")
-    kf1 = DATA_DIR / "outputs" / "session_15_keyframe_1_f246.jpg"
+    kf1 = DATA_DIR / "outputs" / "session_16_keyframe_1_f246.jpg"
     kf2 = DATA_DIR / "outputs" / "session_13_keyframe_1_f556.jpg"
     if kf1.exists():
         s5.shapes.add_picture(str(kf1), Inches(0.6), Inches(1.35), width=Inches(5.8))
     if kf2.exists():
         s5.shapes.add_picture(str(kf2), Inches(6.85), Inches(1.35), width=Inches(5.8))
     _add_bullets(s5, [
-        "Real Street Results: yt_indian_footpath_road.mp4 (220 frames, 66 CV events, 103.4 ms/frame CPU) & Street_in_Mumbai_01.webm (165 frames, 32 CV events, 107.1 ms/frame); 12/12 pytest unit & CV tests passing.",
-        "Honest Limitations (Rule 02): Night headlight bloom (>240) masks unlit pedestrians; motion blur (<45 Laplacian var) degrades tracking; dark/blurry rider crops report 'Unknown' headgear rather than guessing.",
+        "Fine-Tuned Helmet Model (CC-BY-4.0, 171 Held-Out Crops): 92.07% Day acc (86.3% prec) & 93.67% Low-Light/Blur acc (91.1% prec) at 5.6 ms/crop vs. 59.9% / 0% heuristic precision; 13/13 pytest passing.",
+        "Real Street Results & Rule-02 Honesty: yt_indian_footpath_road.mp4 logged 109 CV events (95.4 ms/frame) & Street_in_Mumbai_01.webm logged 32 events; ambiguous dark/blurry crops abstain as 'Unknown' (<0.65 gate).",
     ], left=0.6, top=4.95, width=12.1, height=2.2, size=15)
 
     # Slide 6: Road Safety Impact
@@ -180,8 +180,8 @@ def build_deck() -> Path:
     _add_header(s9, "Solo Builder & Open-Source Attribution (Rule 01)", "SLIDE 9 / 9")
     _add_bullets(s9, [
         "Team: Solo Student Builder (End-to-End Python, SQL, Computer Vision & Streamlit UI).",
-        "Models & Libraries: Ultralytics YOLOv8n (COCO), OpenCV, Streamlit, Folium, Plotly, SQLite, Pandas, Pytest.",
-        "Open Data Credits: OpenStreetMap contributors (ODbL), Wikimedia Commons (CC0 Street in Mumbai), Intel IoT DevKit (Apache-2.0), public GitHub Indian/TN crash CSVs, and user evaluation clip (Roam Frame).",
+        "Models & Libraries: Ultralytics YOLOv8n + Custom Fine-Tuned YOLOv8n-cls Helmet Classifier (models/helmet_yolov8.pt), OpenCV, Streamlit, Folium, Plotly, SQLite, Pandas, Pytest.",
+        "Open Data Credits: shravya11/bike-helmet-dataset (CC-BY-4.0), OpenStreetMap contributors (ODbL), Wikimedia Commons (CC0 Street in Mumbai), Intel IoT DevKit (Apache-2.0), public Indian/TN crash CSVs, and user test clip (Roam Frame).",
     ], size=18)
     for shape in s9.shapes:
         if shape.has_text_frame and shape.top > Inches(1.2):

@@ -83,7 +83,7 @@ streamlit run app.py
 
 * **Data Transparency:** Starter corridor baselines (`is_synthetic_baseline=1`) and simulation events (`source_mode='SYNTHETIC_DEMO'`) are illustrative demo data aligned proportionally to MoRTH/CoERS 2024 Theme 02 statistics. Real ingested public Indian crash CSV datasets (`real_crash_records`, 88 rows from 9 CSVs), OpenStreetMap infrastructure audits (`osm_infrastructure`, 3/6 corridors audited cleanly; remaining 3 retryable via `--osm-only`), and real open-license video runs (`source_mode='CV_VIDEO'`) are stored separately and fully credited in [data/DATA_CREDITS.md](data/DATA_CREDITS.md).
 * **Third-Party Libraries & Models:**
-  * [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics) (`yolov8n.pt` pretrained on COCO classes: `person`, `bicycle`, `car`, `motorcycle`, `bus`, `truck`). Optional custom Indian helmet weights can be placed at `models/helmet_yolov8.pt`.
+  * [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics) (`yolov8n.pt` pretrained on COCO classes; plus custom fine-tuned `models/helmet_yolov8.pt` (`YOLOv8n-cls`, 3.0 MB) trained on `shravya11/bike-helmet-dataset` (`CC-BY-4.0`) with dusk/blur augmentation).
   * [OpenCV](https://opencv.org/) for frame decoding, grayscale luminance, Laplacian blur, and overlay rendering.
   * [Streamlit](https://streamlit.io/), [Folium](https://python-visualization.github.io/folium/), [Plotly](https://plotly.com/python/), [SQLite](https://www.sqlite.org/), and [Pandas](https://pandas.pydata.org/).
 * **Recommended Real Indian Datasets for Scaling:** Indian Driving Dataset (IDD, IIIT Hyderabad) and Roboflow/Kaggle Indian Helmet detection datasets.
@@ -91,14 +91,18 @@ streamlit run app.py
 ## 6. Results, Conditions & Honest Failure Modes (Rule 02)
 
 * **Verified Test & Stress-Test Results:**
-  * Automated suite: **12 / 12 tests passed** (`pytest -v` — verified after final edits), covering SQLite schema & views, rider-motorcycle pairing, ground-plane `y2` depth alignment, bicycle vs. motorcycle separation, `SimpleTrackAssigner`, triple-riding & close-pass/TTC math, visibility scoring, open-dataset manifest helpers, and end-to-end `YOLOv8n` + OpenCV video logging.
-  * Real Open-License Video Runs (`CV_VIDEO` — after ground-plane & bicycle refinements):
-    * `Street_in_Mumbai_01.webm` (CC0): `165` frames analyzed (`stride=4`), `32` VRU conflict/low-light events logged, `Night (Lum=64.27)`, `107.06 ms/frame` avg CPU latency (foreground-to-background false-positive reduced cleanly).
-    * `intel_person_bicycle_car.mp4` (Apache-2.0): `162` frames analyzed (`stride=4`), `0` false-positive events (bicycle rider no longer falsely flagged for motorcycle helmet violation), `Day (Lum=135.58)`, `79.86 ms/frame` avg CPU latency.
-  * Visibility stress-frame latency (CPU): `2.8 ms/frame` (Daylight Clear, `Lum=179.07`), `3.08 ms/frame` (Night Headlight Glare, `Lum=25.92`), and `3.18 ms/frame` (Rain / Motion Blur, `Lum=77.37`, `Blur=0.05`).
+  * Automated suite: **13 / 13 tests passed** (`pytest -v` — verified after final edits), covering SQLite schema & views, rider-motorcycle pairing, ground-plane `y2` depth alignment, bicycle vs. motorcycle separation, `SimpleTrackAssigner`, triple-riding & close-pass/TTC math, visibility scoring, open-dataset manifest helpers, custom `YOLOv8n-cls` rider-crop inference, and end-to-end video logging.
+  * **Fine-Tuned Helmet Model (`models/helmet_yolov8.pt`, `YOLOv8n-cls`) vs. Heuristic Baseline (171 Held-Out Test Crops, `CC-BY-4.0`):**
+    * *Daylight Held-Out Test:* Accuracy `92.07%` (vs. `59.87%` heuristic), Precision `86.27%` (vs. `38.81%`), Recall `88.00%` (vs. `54.17%`), `5.64 ms/crop` (`0.65` Rule-02 uncertainty gate).
+    * *Low-Light / Dusk-Blur Test:* Accuracy `93.67%` (vs. `62.5%` on just 8/171 heuristic guesses), Precision `91.11%` (vs. `0.0%`), Recall `87.23%` (vs. `0.0%`), Coverage `92.40%` (vs. `4.68%` heuristic), `5.57 ms/crop`.
+  * Real Open-License Video Runs (`CV_VIDEO`):
+    * `yt_indian_footpath_road.mp4` (`Session 16`, `Custom Helmet CV = True`): `220` frames analyzed (`stride=6`), `109` VRU events logged (`47` No-Helmet flags, `34` Pedestrian Crossing-Conflicts, `19` Two-Wheeler Close-Passes, `6` Low-Visibility-Exposure, `3` Triple-Riding; `95.44 ms/frame` avg CPU latency).
+    * `Street_in_Mumbai_01.webm` (CC0): `165` frames analyzed (`stride=4`), `32` VRU conflict/low-light events logged, `Night (Lum=64.27)`, `107.06 ms/frame` avg CPU latency.
+    * `intel_person_bicycle_car.mp4` (Apache-2.0): `162` frames analyzed (`stride=4`), `0` false-positive events (bicycle rider cleanly excluded from motorcycle helmet flags), `Day (Lum=135.58)`, `79.86 ms/frame`.
+  * Visibility stress-frame latency (CPU): `2.89 ms/frame` (Daylight Clear), `2.94 ms/frame` (Night Headlight Glare), and `3.09 ms/frame` (Rain / Motion Blur).
   * Full benchmark table is stored in SQLite (`benchmark_runs`) and viewable inside the **Rule-02 Failure Audit** tab.
 * **Documented Failure Modes (Where Accuracy Degrades):**
   1. **Headlight Bloom at Night:** Unshielded oncoming headlights saturate pixels (`>240`) and mask adjacent dark-clothed pedestrians, lowering COCO `person` recall.
   2. **Heavy Rain & Motion Blur:** Blurred frames (Laplacian variance `< 45`) soften bounding edges, causing intermittent tracking ID switches and missed rider-motorcycle pairing.
-  3. **Headgear Heuristic Preview:** Without custom fine-tuned helmet weights (`models/helmet_yolov8.pt`), the fallback HSV/edge headgear heuristic can confuse dark matte helmets with dark hair or fail in shadows; low-confidence/dark head crops therefore report `Unknown` instead of guessing.
+  3. **Fine-Tuned Helmet Model vs. Occlusion/Darkness:** Our fine-tuned `models/helmet_yolov8.pt` (`YOLOv8n-cls`, `0.65` confidence gate) resolves daytime & moderate-dusk helmet precision (`86.27%` Day / `91.11%` Low-Light), while cleanly abstaining as `Unknown` on severely dark, tiny (`<18px`), or motion-blurred rider head crops instead of guessing.
   4. **Monocular 2D Depth Limitation:** Even with our ground-plane contact (`y2`) alignment and scale-ratio guard (`_are_same_depth_plane`) + configurable carriageway ROI reducing foreground/footbridge false positives, monocular 2D pixel distance cannot replace calibrated 3D homography on steep camera angles.

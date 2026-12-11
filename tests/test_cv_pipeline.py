@@ -61,3 +61,17 @@ def test_analyze_video_file_runs_yolov8_and_logs_sql(tmp_path) -> None:
 
     for kf in result.keyframe_paths:
         kf.unlink(missing_ok=True)
+
+
+def test_custom_helmet_classifier_runs_on_rider_crop() -> None:
+    from vru_pulse.config import CUSTOM_HELMET_MODEL_PATH
+
+    if not CUSTOM_HELMET_MODEL_PATH.exists():
+        return
+    model = ultralytics.YOLO(str(CUSTOM_HELMET_MODEL_PATH))
+    blank = cv2.imread(str(Path(ultralytics.__file__).resolve().parent / "assets" / "bus.jpg"))
+    assert blank is not None
+    crop = blank[10:90, 10:90]
+    res = model.predict(crop, imgsz=128, verbose=False)
+    assert getattr(res[0], "probs", None) is not None
+    assert float(res[0].probs.top1conf) > 0.0
