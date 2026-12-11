@@ -1,0 +1,63 @@
+"""End-to-end verification of YOLOv8n + ByteTrack + OpenCV + SQLite video pipeline."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from vru_pulse.config import MODELS_DIR
+
+_yolo_cfg = MODELS_DIR / ".ultralytics"
+_yolo_cfg.mkdir(parents=True, exist_ok=True)
+os.environ.setdefault("YOLO_CONFIG_DIR", str(_yolo_cfg))
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("MKL_NUM_THREADS", "2")
+
+import cv2
+import ultralytics
+
+from vru_pulse.cv_analyzer import analyze_video_file
+from vru_pulse.database import DatabaseManager
+from vru_pulse.seed_data import seed_initial_database
+
+
+def test_analyze_video_file_runs_yolov8_and_logs_sql(tmp_path) -> None:
+    asset_img = Path(ultralytics.__file__).resolve().parent / "assets" / "bus.jpg"
+    assert asset_img.exists()
+
+    img = cv2.imread(str(asset_img))
+    assert img is not None
+    h, w = img.shape[:2]
+
+    clip_path = tmp_path / "sample_bus_clip.mp4"
+    writer = cv2.VideoWriter(str(clip_path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
+    assert writer.isOpened()
+    for _ in range(6):
+        writer.write(img)
+    writer.release()
+
+    db = DatabaseManager(tmp_path / "cv_e2e.db")
+    seed_initial_database(db, reset=True)
+
+    result = analyze_video_file(
+        video_path=clip_path,
+        corridor_id="CORR_TN_TARAMANI",
+        db=db,
+        frame_stride=2,
+        max_frames=3,
+        save_annotated_video=False,
+    )
+
+    assert result.frames_analyzed == 3
+    assert result.events_logged >= 1
+    assert result.avg_luminance > 0
+
+    cv_events = db.fetch_all(
+        "SELECT * FROM vru_events WHERE session_id = ? AND source_mode = 'CV_VIDEO';",
+        (result.session_id,),
+    )
+    assert len(cv_events) == result.events_logged
+    assert any(ev["vru_type"] == "Pedestrian" for ev in cv_events)
+
+    for kf in result.keyframe_paths:
+        kf.unlink(missing_ok=True)

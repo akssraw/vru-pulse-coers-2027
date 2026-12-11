@@ -1,0 +1,2 @@
+corridor_id,name,crossing_nodes,zebra_marked_nodes,traffic_signal_nodes,street_lamp_nodes,lit_road_ways
+CORR_KA_SILKBOARD,Outer Ring Rd - Silk Board Approach,5,3,7,50,37

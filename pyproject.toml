@@ -1,0 +1,39 @@
+[project]
+name = "vru-pulse"
+version = "0.1.0"
+description = "VRU-Pulse: Software-only Python + SQL platform for protecting two-wheeler riders and pedestrians via near-miss, visibility, and crossing risk analytics (CoERS IIT Madras Road Safety Hackathon 2027 - Theme 02)."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "folium>=0.18.0",
+    "lapx>=0.5.5",
+    "numpy>=1.26.0,<2.3.0",
+    "opencv-python-headless>=4.10.0",
+    "pandas>=2.2.0",
+    "plotly>=5.24.0",
+    "sqlalchemy>=2.0.0",
+    "streamlit>=1.40.0",
+    "streamlit-folium>=0.23.0",
+    "ultralytics>=8.3.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.uv]
+package = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,101 @@
+{
+  "osm_corridors_audited": 1,
+  "csv_datasets": [
+    {
+      "title": "tn_road_accidents_2020_2021",
+      "source": "https://raw.githubusercontent.com/T-Mohamed-Shafeek/Data-Analysis-on-Tamil-Nadu-Road-Accidents/main/updated_dataset.csv",
+      "license": "Public GitHub Repository (Tamil Nadu Police 2020-2021 Road Accident Data)",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "indian_roads_accident_sample",
+      "source": "https://raw.githubusercontent.com/safwan207/Indian-Car-Accident-Analysis/main/indian_roads_dataset.csv",
+      "license": "Public GitHub Repository (Indian Road Accident Dataset)",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "accidents_classified_according_to_responsibilities_of_driver_during_2014_and_2016",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Accidents Classified according to Responsibilities of Driver during 2014 and 2016.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "accidents_classified_according_to_type_of_weather_condition_during_2017",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Accidents Classified according to Type of Weather Condition during 2017.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "accidents_victims_classified_according_to_non-use_of_safety_device_(non_wearing_of_helmet)_during_2017",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Accidents Victims Classified according to Non-Use of Safety Device (Non Wearing of Helmet) during 2017.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "road_accidents,_persons_killed_and_injured_from_1970_to_2017",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Road Accidents, Persons Killed and Injured from 1970 to 2017.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "road_accidents_2017-type_of_accident",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Road_Accidents_2017-Type_of_accident.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "road_accidents_2017-time",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Road_Accidents_2017-time.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    },
+    {
+      "title": "type_of_road_accidents_in_2017",
+      "source": "https://raw.githubusercontent.com/ChinmoyRaj123/Analysis-of-Road-Accidents-in-India/main/Dataset/Type of Road Accidents in 2017.csv",
+      "license": "Public GitHub Repository",
+      "type": "Tabular Road Accident Dataset (CSV)"
+    }
+  ],
+  "videos": [
+    {
+      "filename": "intel_person_bicycle_car.mp4",
+      "path": "C:\\Users\\Aksshat Singh Rawat\\OneDrive\\Desktop\\IIT madras protyo\\data\\videos\\intel_person_bicycle_car.mp4",
+      "source_url": "https://github.com/intel-iot-devkit/sample-videos",
+      "direct_url": "https://github.com/intel-iot-devkit/sample-videos/raw/master/person-bicycle-car-detection.mp4",
+      "license": "Apache-2.0 / Intel IoT DevKit Sample Videos",
+      "author": "Intel IoT DevKit",
+      "size_mb": 5.75,
+      "type": "Pedestrian, Two-Wheeler/Bicycle & Car Test Video (.mp4)"
+    },
+    {
+      "filename": "intel_people_crossing.mp4",
+      "path": "C:\\Users\\Aksshat Singh Rawat\\OneDrive\\Desktop\\IIT madras protyo\\data\\videos\\intel_people_crossing.mp4",
+      "source_url": "https://github.com/intel-iot-devkit/sample-videos",
+      "direct_url": "https://github.com/intel-iot-devkit/sample-videos/raw/master/people-detection.mp4",
+      "license": "Apache-2.0 / Intel IoT DevKit Sample Videos",
+      "author": "Intel IoT DevKit",
+      "size_mb": 5.23,
+      "type": "Pedestrian Detection Test Video (.mp4)"
+    },
+    {
+      "filename": "intel_road_vehicles.mp4",
+      "path": "C:\\Users\\Aksshat Singh Rawat\\OneDrive\\Desktop\\IIT madras protyo\\data\\videos\\intel_road_vehicles.mp4",
+      "source_url": "https://github.com/intel-iot-devkit/sample-videos",
+      "direct_url": "https://github.com/intel-iot-devkit/sample-videos/raw/master/car-detection.mp4",
+      "license": "Apache-2.0 / Intel IoT DevKit Sample Videos",
+      "author": "Intel IoT DevKit",
+      "size_mb": 2.68,
+      "type": "Vehicle Traffic Test Video (.mp4)"
+    },
+    {
+      "filename": "Street_in_Mumbai_01.webm",
+      "path": "C:\\Users\\Aksshat Singh Rawat\\OneDrive\\Desktop\\IIT madras protyo\\data\\videos\\Street_in_Mumbai_01.webm",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Street_in_Mumbai_(video)_01.webm",
+      "direct_url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Street_in_Mumbai_%28video%29_01.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "license": "CC0",
+      "author": "Nicolas Vigier",
+      "size_mb": 8.73,
+      "type": "Indian Urban Street Traffic Video (Wikimedia Commons)"
+    }
+  ]
+}

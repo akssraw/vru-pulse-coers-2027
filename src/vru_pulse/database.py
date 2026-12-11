@@ -1,0 +1,260 @@
+"""SQLite persistence layer and analytical SQL query helpers for VRU-Pulse."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+import pandas as pd
+
+from .config import DB_PATH, INTERVENTION_CATALOG, SQL_SCHEMA_PATH
+
+
+class DatabaseManager:
+    """Manages SQLite schema initialization, writes, and analytical SQL views."""
+
+    def __init__(self, db_path: Path | str = DB_PATH) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a foreign-key-enabled SQLite connection with dict-like rows."""
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def init_db(self, reset: bool = False) -> None:
+        """Create schema and analytical SQL views; optionally wipe existing DB."""
+        if reset and self.db_path.exists():
+            self.db_path.unlink()
+        schema_sql = SQL_SCHEMA_PATH.read_text(encoding="utf-8")
+        with self.connect() as conn:
+            conn.executescript(schema_sql)
+
+    def fetch_all(self, query: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        """Execute a parameterized SELECT query and return rows as dictionaries."""
+        with self.connect() as conn:
+            cursor = conn.execute(query, params)
+            return [dict(row) for row in cursor.fetchall()]
+
+    def fetch_df(self, query: str, params: tuple[Any, ...] = ()) -> pd.DataFrame:
+        """Execute a parameterized SELECT query and return a pandas DataFrame."""
+        with self.connect() as conn:
+            return pd.read_sql_query(query, conn, params=params)
+
+    def upsert_corridor(self, corridor: dict[str, Any]) -> None:
+        """Insert or update a monitored road corridor or crossing."""
+        sql = """
+            INSERT INTO corridors (
+                corridor_id, name, city_or_district, road_type,
+                latitude, longitude, speed_limit_kmh,
+                has_streetlights, has_zebra_crossing
+            )
+            VALUES (
+                :corridor_id, :name, :city_or_district, :road_type,
+                :latitude, :longitude, :speed_limit_kmh,
+                :has_streetlights, :has_zebra_crossing
+            )
+            ON CONFLICT(corridor_id) DO UPDATE SET
+                name = excluded.name,
+                city_or_district = excluded.city_or_district,
+                road_type = excluded.road_type,
+                latitude = excluded.latitude,
+                longitude = excluded.longitude,
+                speed_limit_kmh = excluded.speed_limit_kmh,
+                has_streetlights = excluded.has_streetlights,
+                has_zebra_crossing = excluded.has_zebra_crossing;
+        """
+        with self.connect() as conn:
+            conn.execute(sql, corridor)
+
+    def insert_historical_crashes(self, rows: Iterable[dict[str, Any]]) -> None:
+        """Insert historical crash baseline rows."""
+        sql = """
+            INSERT INTO historical_crashes (
+                corridor_id, year, two_wheeler_fatalities,
+                pedestrian_fatalities, age_18_45_fatalities,
+                data_source, is_synthetic_baseline
+            )
+            VALUES (
+                :corridor_id, :year, :two_wheeler_fatalities,
+                :pedestrian_fatalities, :age_18_45_fatalities,
+                :data_source, :is_synthetic_baseline
+            );
+        """
+        with self.connect() as conn:
+            conn.executemany(sql, list(rows))
+
+    def insert_session(
+        self,
+        corridor_id: str,
+        source_name: str,
+        source_mode: str,
+        lighting_condition: str,
+        frames_analyzed: int,
+        fps: float,
+        avg_luminance: float,
+        avg_glare_ratio: float,
+        visibility_rating: str,
+    ) -> int:
+        """Record an analysis session and return its primary key."""
+        sql = """
+            INSERT INTO analysis_sessions (
+                corridor_id, source_name, source_mode, lighting_condition,
+                frames_analyzed, fps, avg_luminance, avg_glare_ratio, visibility_rating
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+        with self.connect() as conn:
+            cur = conn.execute(
+                sql,
+                (
+                    corridor_id,
+                    source_name,
+                    source_mode,
+                    lighting_condition,
+                    frames_analyzed,
+                    fps,
+                    avg_luminance,
+                    avg_glare_ratio,
+                    visibility_rating,
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def insert_events(self, events: Iterable[dict[str, Any]]) -> int:
+        """Bulk insert detected or simulated VRU events."""
+        event_list = list(events)
+        if not event_list:
+            return 0
+        sql = """
+            INSERT INTO vru_events (
+                session_id, corridor_id, frame_idx, timestamp_sec,
+                lighting_condition, vru_type, conflict_type, severity_score,
+                min_gap_norm, ttc_proxy_sec, luminance_score, glare_ratio,
+                helmet_status, detector_confidence, source_mode, notes
+            )
+            VALUES (
+                :session_id, :corridor_id, :frame_idx, :timestamp_sec,
+                :lighting_condition, :vru_type, :conflict_type, :severity_score,
+                :min_gap_norm, :ttc_proxy_sec, :luminance_score, :glare_ratio,
+                :helmet_status, :detector_confidence, :source_mode, :notes
+            );
+        """
+        with self.connect() as conn:
+            conn.executemany(sql, event_list)
+        return len(event_list)
+
+    def record_benchmark(
+        self,
+        dataset_label: str,
+        condition: str,
+        source_type: str,
+        frames_tested: int,
+        detections_count: int,
+        avg_latency_ms: float,
+        precision_pct: float | None,
+        recall_pct: float | None,
+        known_failure_mode: str,
+    ) -> None:
+        """Store an honest Rule-02 stress-test / benchmark record."""
+        sql = """
+            INSERT INTO benchmark_runs (
+                dataset_label, condition, source_type, frames_tested,
+                detections_count, avg_latency_ms, precision_pct, recall_pct,
+                known_failure_mode
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+        with self.connect() as conn:
+            conn.execute(
+                sql,
+                (
+                    dataset_label,
+                    condition,
+                    source_type,
+                    frames_tested,
+                    detections_count,
+                    avg_latency_ms,
+                    precision_pct,
+                    recall_pct,
+                    known_failure_mode,
+                ),
+            )
+
+    def refresh_interventions_for_corridor(self, corridor_id: str) -> int:
+        """Compute SQL-driven Theme 02 intervention recommendations for a corridor."""
+        summary_rows = self.fetch_all(
+            "SELECT * FROM vw_corridor_risk_summary WHERE corridor_id = ?;",
+            (corridor_id,),
+        )
+        if not summary_rows:
+            return 0
+        row = summary_rows[0]
+
+        counts = self.fetch_all(
+            """
+            SELECT
+                SUM(CASE WHEN conflict_type = 'Crossing-Conflict' THEN 1 ELSE 0 END) AS crossing_conflicts,
+                SUM(CASE WHEN conflict_type = 'Close-Pass' THEN 1 ELSE 0 END) AS close_passes,
+                SUM(CASE WHEN conflict_type IN ('No-Helmet-Preview', 'Triple-Riding') THEN 1 ELSE 0 END) AS rider_compliance_flags
+            FROM vru_events
+            WHERE corridor_id = ?;
+            """,
+            (corridor_id,),
+        )[0]
+
+        recommendations: list[dict[str, Any]] = []
+        if row["has_streetlights"] == 0 or row["low_light_events"] >= 3 or row["avg_luminance"] < 75.0:
+            recommendations.append({"corridor_id": corridor_id, **INTERVENTION_CATALOG["night_visibility"]})
+        if row["has_zebra_crossing"] == 0 or (counts["crossing_conflicts"] or 0) >= 2:
+            recommendations.append({"corridor_id": corridor_id, **INTERVENTION_CATALOG["safe_crossing"]})
+        if row["no_helmet_count"] >= 2 or (counts["rider_compliance_flags"] or 0) >= 2 or row["hist_18_45_fatalities"] >= 2:
+            recommendations.append({"corridor_id": corridor_id, **INTERVENTION_CATALOG["two_wheeler_behavior"]})
+        if (counts["close_passes"] or 0) >= 2 or row["vru_risk_index"] >= 45.0:
+            recommendations.append({"corridor_id": corridor_id, **INTERVENTION_CATALOG["close_pass_enforcement"]})
+
+        with self.connect() as conn:
+            conn.execute("DELETE FROM interventions WHERE corridor_id = ? AND status = 'Proposed';", (corridor_id,))
+            if recommendations:
+                conn.executemany(
+                    """
+                    INSERT INTO interventions (
+                        corridor_id, target_pillar, recommended_action,
+                        deployer_agency, estimated_cost_inr, expected_impact
+                    )
+                    VALUES (
+                        :corridor_id, :target_pillar, :recommended_action,
+                        :deployer_agency, :estimated_cost_inr, :expected_impact
+                    );
+                    """,
+                    recommendations,
+                )
+        return len(recommendations)
+
+    def refresh_all_interventions(self) -> int:
+        """Refresh SQL-driven interventions across every registered corridor."""
+        corridors = self.fetch_all("SELECT corridor_id FROM corridors;")
+        total = 0
+        for c in corridors:
+            total += self.refresh_interventions_for_corridor(c["corridor_id"])
+        return total
+
+    def get_corridor_summary_df(self) -> pd.DataFrame:
+        """Fetch the SQL composite corridor risk view."""
+        return self.fetch_df("SELECT * FROM vw_corridor_risk_summary;")
+
+    def get_lighting_breakdown_df(self) -> pd.DataFrame:
+        """Fetch the lighting x VRU conflict SQL view."""
+        return self.fetch_df("SELECT * FROM vw_lighting_conflict_breakdown;")
