@@ -21,6 +21,7 @@ from .calibration import (
 )
 from .config import (
     COCO_CLASSES,
+    CUSTOM_DETECTOR_MODEL_PATH,
     CUSTOM_HELMET_MODEL_PATH,
     DEFAULT_CONFIDENCE,
     DEFAULT_YOLO_MODEL,
@@ -60,8 +61,38 @@ class VideoAnalysisResult:
     using_custom_helmet_model: bool
 
 
+def _normalize_detector_class(raw_name: str) -> str | None:
+    """Map COCO or custom Indian YOLO class labels (IDD/Roboflow) to canonical VRU-Pulse names."""
+    name = raw_name.strip().lower().replace("-", "_").replace(" ", "_")
+    if name in {"person", "pedestrian", "rider", "motorcyclist"}:
+        return "person"
+    if name in {"motorcycle", "motorbike", "two_wheeler", "scooter", "moped"}:
+        return "motorcycle"
+    if name == "bicycle":
+        return "bicycle"
+    if name in {"autorickshaw", "auto_rickshaw", "e_rickshaw", "rickshaw", "auto"}:
+        return "autorickshaw"
+    if name in {"car", "bus", "truck"}:
+        return name
+    return None
+
+
+def _build_class_id_map(detector: Any) -> dict[int, str]:
+    """Extract dynamic class ID -> canonical name map from loaded YOLO weights."""
+    names = getattr(detector, "names", None)
+    if isinstance(names, dict):
+        mapped = {int(k): v for k, raw in names.items() if (v := _normalize_detector_class(str(raw))) is not None}
+        if mapped:
+            return mapped
+    elif isinstance(names, (list, tuple)):
+        mapped = {idx: v for idx, raw in enumerate(names) if (v := _normalize_detector_class(str(raw))) is not None}
+        if mapped:
+            return mapped
+    return dict(COCO_CLASSES)
+
+
 def _load_yolo_models() -> tuple[Any, Any | None]:
-    """Load COCO YOLOv8n detector and optional custom helmet classifier if present."""
+    """Load custom Indian multi-class weights if dropped in models/, else COCO YOLOv8n + helmet clf."""
     import os
 
     os.environ.setdefault("OMP_NUM_THREADS", "2")
@@ -80,7 +111,12 @@ def _load_yolo_models() -> tuple[Any, Any | None]:
         torch.set_num_threads(2)
 
     local_weights = MODELS_DIR / DEFAULT_YOLO_MODEL
-    model_ref = str(local_weights) if local_weights.exists() else DEFAULT_YOLO_MODEL
+    if CUSTOM_DETECTOR_MODEL_PATH.exists():
+        model_ref = str(CUSTOM_DETECTOR_MODEL_PATH)
+    elif local_weights.exists():
+        model_ref = str(local_weights)
+    else:
+        model_ref = DEFAULT_YOLO_MODEL
     detector = YOLO(model_ref)
 
     helmet_model = None
@@ -118,6 +154,7 @@ def _draw_overlays(
         "person": (60, 220, 120),
         "motorcycle": (0, 200, 255),
         "bicycle": (180, 220, 60),
+        "autorickshaw": (0, 165, 255),
         "car": (220, 140, 50),
         "bus": (200, 90, 40),
         "truck": (180, 70, 40),
@@ -221,7 +258,8 @@ def analyze_video_file(
     out_video_path = OUTPUTS_DIR / f"annotated_{src_path.stem}_{stamp}.mp4"
     writer = _open_video_writer(out_video_path, fps / stride, width, height) if save_annotated_video else None
 
-    target_classes = list(COCO_CLASSES.keys())
+    class_id_map = _build_class_id_map(detector)
+    target_classes = list(class_id_map.keys())
     tracker = SimpleTrackAssigner()
     prev_gaps: dict[tuple[str, int, int], float] = {}
     prev_gaps_m: dict[tuple[str, str, int], float] = {}
@@ -274,7 +312,7 @@ def analyze_video_file(
                 conf_list = boxes.conf.cpu().numpy()
 
                 for xyxy, cls_id, conf in zip(xyxy_list, cls_list, conf_list):
-                    cls_name = COCO_CLASSES.get(int(cls_id))
+                    cls_name = class_id_map.get(int(cls_id))
                     if cls_name is None:
                         continue
                     raw_detections.append(

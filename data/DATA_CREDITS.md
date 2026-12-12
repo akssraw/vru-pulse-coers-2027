@@ -2,10 +2,11 @@
 
 All external assets below were gathered from publicly accessible open APIs and public repositories without bypassing credentials or paywalls.
 
-## 1. OpenStreetMap Infrastructure (Overpass API)
-- **Corridors Audited:** 1 Indian corridor coordinates (`600m` radius).
+## 1. OpenStreetMap Infrastructure & OSRM Routing (ODbL)
+- **OSM Overpass Corridors Cached:** **3 / 6** seeded Indian corridors audited (`CORR_KA_SILKBOARD` at `600m` radius, `CORR_OD_NH16` and `CORR_TN_TARAMANI` at `500m` radius; external Overpass rate-limits/timeouts fall back cleanly to SQLite cache).
 - **Tags Queried:** `highway=crossing`, `highway=traffic_signals`, `highway=street_lamp`, `lit=yes`.
-- **Attribution:** © OpenStreetMap contributors (ODbL) via Overpass API.
+- **Safe-Route Shield Polylines (`data/routes_cache.json`):** 8 route variants (`driving` and `foot`/walking alternatives) across 4 Indian corridor trips (`bhubaneswar_nh16`, `bengaluru_silkboard`, `chennai_taramani`, `odisha_pipili`) queried from public OSRM (`https://router.project-osrm.org`).
+- **Attribution:** © OpenStreetMap contributors (ODbL) via Overpass API and OSRM.
 
 ## 2. Public Road Accident Tabular Datasets (CSV)
 - **tn_road_accidents_2020_2021** — Public GitHub Repository (Tamil Nadu Police 2020-2021 Road Accident Data) ([Source](https://raw.githubusercontent.com/T-Mohamed-Shafeek/Data-Analysis-on-Tamil-Nadu-Road-Accidents/main/updated_dataset.csv))
@@ -28,8 +29,14 @@ All external assets below were gathered from publicly accessible open APIs and p
 ## 4. Fine-Tuning Dataset (`data/training/`)
 - **`shravya11/bike-helmet-dataset`** (curated by Syed Salman Reza) — License: **CC-BY-4.0 / Public Domain** ([Source](https://huggingface.co/datasets/shravya11/bike-helmet-dataset)). Used to fine-tune `models/helmet_yolov8.pt` (`YOLOv8n-cls`) on `helmet` vs. `no_helmet` rider crops with synthetic dusk/blur augmentation.
 
-## 5. Optional Gated Indian Datasets (Manual Download Only)
+## 5. Safe-Route Shield Calibration (`data/routing_calibration.json`)
+- Empirically derived by `scripts/calibrate_routing_weights.py` from the open-access 2017 MoRTH CSVs in `data/raw/`:
+  - **Dark/Low-Visibility Lethality Multiplier:** `1.361x` (`41.10%` fog/low-visibility lethality vs `30.19%` clear weather).
+  - **Evening Surge Multiplier (6–9 PM):** `1.237x` (`85,686` crashes vs `69,257` daytime 3-hour average; `29.09%` of total crashes occur between 6 PM and midnight).
+  - **Non-Helmet Mortality Total (2017 CSV):** `35,975` two-wheeler deaths without helmets.
+
+## 6. Optional Gated Indian Datasets (Manual Download Only)
 These well-known research datasets require portal registration/login and were **not** auto-scraped:
-- **Indian Driving Dataset (IDD)** — IIIT Hyderabad: `https://idd.insaan.iiit.ac.in/`
+- **Indian Driving Dataset (IDD)** — IIIT Hyderabad (`notebooks/finetune_indian_vru_colab.ipynb` supports manual local drop-in training for native `autorickshaw` weights): `https://idd.insaan.iiit.ac.in/`
 - **OGD Platform India (MoRTH Road Accidents)** — Government of India: `https://data.gov.in/`
 - **Kaggle Indian Helmet Detection Datasets** — `https://www.kaggle.com/`

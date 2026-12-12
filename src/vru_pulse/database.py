@@ -358,3 +358,64 @@ class DatabaseManager:
                 f"*Est. Cost:* INR {int(item['estimated_cost_inr']):,})"
             )
         return "\n".join(lines) + "\n"
+
+    def get_behavioral_summary(self) -> dict[str, Any]:
+        """Compute live 18-45 rider & pedestrian behavioral risk indicators from SQLite."""
+        agg = self.fetch_all(
+            """
+            SELECT
+                COUNT(*) AS total_events,
+                SUM(CASE WHEN conflict_type = 'No-Helmet-Preview' THEN 1 ELSE 0 END) AS no_helmet_flags,
+                SUM(CASE WHEN conflict_type = 'Triple-Riding' THEN 1 ELSE 0 END) AS triple_riding_flags,
+                SUM(CASE WHEN conflict_type = 'Close-Pass' THEN 1 ELSE 0 END) AS close_pass_flags,
+                SUM(CASE WHEN conflict_type = 'Crossing-Conflict' THEN 1 ELSE 0 END) AS crossing_flags,
+                SUM(CASE WHEN lighting_condition IN ('Dusk/Shadow', 'Night', 'Rain/Blur') THEN 1 ELSE 0 END) AS low_light_events
+            FROM vru_events;
+            """
+        )[0]
+        top_corr = self.fetch_all(
+            """
+            SELECT corridor_id, name, vru_risk_index, no_helmet_count, low_light_events, hist_18_45_fatalities
+            FROM vw_corridor_risk_summary
+            LIMIT 2;
+            """
+        )
+        hist_18_45 = self.fetch_all(
+            "SELECT COALESCE(SUM(hist_18_45_fatalities), 0) AS total_18_45 FROM vw_corridor_risk_summary;"
+        )[0]["total_18_45"]
+        total_ev = int(agg["total_events"] or 0)
+        low_light = int(agg["low_light_events"] or 0)
+        return {
+            "total_events": total_ev,
+            "no_helmet_flags": int(agg["no_helmet_flags"] or 0),
+            "triple_riding_flags": int(agg["triple_riding_flags"] or 0),
+            "close_pass_flags": int(agg["close_pass_flags"] or 0),
+            "crossing_flags": int(agg["crossing_flags"] or 0),
+            "low_light_pct": round((low_light / total_ev) * 100.0, 1) if total_ev else 0.0,
+            "hist_18_45_fatalities": int(hist_18_45 or 0),
+            "top_corridors": top_corr,
+        }
+
+    def export_behavioral_brief_markdown(self) -> str:
+        """Export a ready-to-deploy Theme 02 18-45 Campus & Ward Behavioral Action Brief."""
+        b = self.get_behavioral_summary()
+        top_names = ", ".join(f"{c['name']} (Risk {c['vru_risk_index']}/100)" for c in b["top_corridors"]) or "Monitored Corridors"
+        lines = [
+            "# VRU-Pulse Theme 02: 18–45 Rider & Pedestrian Behavioral Action Brief",
+            "",
+            "> **CoERS 2027 Alignment:** Targets ages 18–45 (66.1% of national road deaths) with data-backed campus & ward nudges.",
+            "",
+            "## Live Telemetry Snapshot",
+            f"- **Priority Hotspots:** {top_names}",
+            f"- **No-Helmet Flags Logged:** {b['no_helmet_flags']}",
+            f"- **Triple-Riding Flags Logged:** {b['triple_riding_flags']}",
+            f"- **Close-Pass & Crossing Conflicts:** {b['close_pass_flags']} close-passes / {b['crossing_flags']} crossing conflicts",
+            f"- **Low-Light / Night / Rain Exposure:** {b['low_light_pct']}% of logged events",
+            f"- **Historical 18–45 Fatalities Across Monitored Corridors:** {b['hist_18_45_fatalities']}",
+            "",
+            "## Targeted Behavioral & Community Nudges (Low-Cost Deployable)",
+            "1. **Gate-Level Helmet Verification & Peer Pledge (₹15,000 / campus):** Focus evening 6 PM–9 PM checks at top-ranked gates using real close-pass visuals rather than generic posters.",
+            "2. **Reflective Tape & Dusk Visibility Kit:** Distribute retro-reflective strips for student two-wheelers & pedestrians along corridors with >50% low-light conflict exposure.",
+            "3. **1.5m Safe-Passing & Zebra Yield Signage:** Place visual metric clearance boards (`0.41m` close-pass risk vs `1.5m` safe buffer) ahead of raised tabletop crossings.",
+        ]
+        return "\n".join(lines) + "\n"

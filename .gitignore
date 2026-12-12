@@ -21,5 +21,8 @@ data/videos/*.avi
 data/videos/*.mov
 data/videos/*.mkv
 .streamlit/secrets.toml
+demo_video/node_modules/
+demo_video/.remotion/
+demo_video/public/audio/_tmp_raw/
 .DS_Store
 Thumbs.db

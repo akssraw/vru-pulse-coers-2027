@@ -75,3 +75,20 @@ def test_custom_helmet_classifier_runs_on_rider_crop() -> None:
     res = model.predict(crop, imgsz=128, verbose=False)
     assert getattr(res[0], "probs", None) is not None
     assert float(res[0].probs.top1conf) > 0.0
+
+
+def test_indian_multiclass_normalization_and_autorickshaw() -> None:
+    from types import SimpleNamespace
+
+    from vru_pulse.config import MOTORIZED_FOUR_PLUS_WHEELER
+    from vru_pulse.cv_analyzer import _build_class_id_map, _normalize_detector_class
+
+    assert "autorickshaw" in MOTORIZED_FOUR_PLUS_WHEELER
+    assert _normalize_detector_class("auto_rickshaw") == "autorickshaw"
+    assert _normalize_detector_class("e-rickshaw") == "autorickshaw"
+    assert _normalize_detector_class("rider") == "person"
+    assert _normalize_detector_class("Two Wheeler") == "motorcycle"
+
+    fake_idd = SimpleNamespace(names={0: "person", 1: "rider", 2: "motorcycle", 3: "autorickshaw", 4: "car"})
+    mapped = _build_class_id_map(fake_idd)
+    assert mapped == {0: "person", 1: "person", 2: "motorcycle", 3: "autorickshaw", 4: "car"}

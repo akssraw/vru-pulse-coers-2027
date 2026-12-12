@@ -11,6 +11,7 @@ OUTPUTS_DIR = DATA_DIR / "outputs"
 MODELS_DIR = ROOT_DIR / "models"
 
 DEFAULT_YOLO_MODEL = "yolov8n.pt"
+CUSTOM_DETECTOR_MODEL_PATH = MODELS_DIR / "indian_vru_yolov8.pt"
 CUSTOM_HELMET_MODEL_PATH = MODELS_DIR / "helmet_yolov8.pt"
 
 # COCO class IDs used by yolov8n.pt
@@ -23,7 +24,7 @@ COCO_CLASSES = {
     7: "truck",
 }
 
-MOTORIZED_FOUR_PLUS_WHEELER = {"car", "bus", "truck"}
+MOTORIZED_FOUR_PLUS_WHEELER = {"car", "bus", "truck", "autorickshaw"}
 
 # Detection & risk heuristics (pixel-normalized against frame diagonal)
 DEFAULT_CONFIDENCE = 0.25

@@ -1,4 +1,4 @@
-"""Generate a clean 9-slide CoERS 2027 PowerPoint pitch deck (.pptx) with real keyframes."""
+"""Generate a modern dark-slate 9-slide CoERS 2027 PowerPoint pitch deck (.pptx)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN
 from pptx.util import Inches, Pt
 
 from vru_pulse.config import DATA_DIR, ROOT_DIR
@@ -13,52 +15,110 @@ from vru_pulse.config import DATA_DIR, ROOT_DIR
 DOCS_DIR = ROOT_DIR / "docs"
 OUTPUT_PPTX = DOCS_DIR / "VRU_Pulse_CoERS_2027_Pitch_Deck.pptx"
 
-NAVY = RGBColor(15, 29, 54)
-ACCENT = RGBColor(245, 158, 11)
-SLATE = RGBColor(51, 65, 85)
-LIGHT_BG = RGBColor(248, 250, 252)
-WHITE = RGBColor(255, 255, 255)
+BG_DEEP = RGBColor(6, 11, 24)
+CARD_DARK = RGBColor(13, 21, 40)
+CARD_ALT = RGBColor(19, 31, 58)
+BORDER_SLATE = RGBColor(51, 65, 85)
+WHITE = RGBColor(248, 250, 252)
+SLATE_LIGHT = RGBColor(203, 213, 225)
+SLATE_MUTED = RGBColor(148, 163, 184)
+
+CYAN = RGBColor(56, 189, 248)
+AMBER = RGBColor(245, 158, 11)
+EMERALD = RGBColor(16, 185, 129)
+RED = RGBColor(239, 68, 68)
 
 
-def _style_bg(slide, color: RGBColor) -> None:
+def _bg(slide, color: RGBColor = BG_DEEP) -> None:
     fill = slide.background.fill
     fill.solid()
     fill.fore_color.rgb = color
 
 
-def _add_header(slide, title: str, badge: str) -> None:
-    bar = slide.shapes.add_shape(1, Inches(0), Inches(0), Inches(13.333), Inches(1.1))
-    bar.fill.solid()
-    bar.fill.fore_color.rgb = NAVY
-    bar.line.fill.background()
+def _header(slide, title: str, eyebrow: str, slide_num: str) -> None:
+    eye = slide.shapes.add_textbox(Inches(0.65), Inches(0.32), Inches(9.5), Inches(0.32))
+    ep = eye.text_frame.paragraphs[0]
+    ep.text = eyebrow.upper()
+    ep.font.size = Pt(11)
+    ep.font.bold = True
+    ep.font.color.rgb = AMBER
 
-    tb = slide.shapes.add_textbox(Inches(0.6), Inches(0.18), Inches(9.5), Inches(0.75))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p = tf.paragraphs[0]
+    tb = slide.shapes.add_textbox(Inches(0.65), Inches(0.58), Inches(10.6), Inches(0.6))
+    p = tb.text_frame.paragraphs[0]
     p.text = title
-    p.font.size = Pt(26)
+    p.font.size = Pt(27)
     p.font.bold = True
     p.font.color.rgb = WHITE
 
-    btb = slide.shapes.add_textbox(Inches(10.0), Inches(0.28), Inches(2.9), Inches(0.5))
-    bp = btb.text_frame.paragraphs[0]
-    bp.text = badge
-    bp.font.size = Pt(13)
-    bp.font.bold = True
-    bp.font.color.rgb = ACCENT
+    pill = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(11.35), Inches(0.44), Inches(1.35), Inches(0.38))
+    pill.fill.solid()
+    pill.fill.fore_color.rgb = CARD_ALT
+    pill.line.color.rgb = BORDER_SLATE
+    pp = pill.text_frame.paragraphs[0]
+    pp.alignment = PP_ALIGN.CENTER
+    pp.text = slide_num
+    pp.font.size = Pt(11)
+    pp.font.bold = True
+    pp.font.color.rgb = CYAN
+
+    line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.65), Inches(1.22), Inches(12.03), Inches(0.02))
+    line.fill.solid()
+    line.fill.fore_color.rgb = BORDER_SLATE
+    line.line.fill.background()
 
 
-def _add_bullets(slide, items: list[str], left: float = 0.7, top: float = 1.45, width: float = 11.9, height: float = 5.4, size: int = 18) -> None:
-    tb = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
+def _card(
+    slide,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    title: str,
+    body_lines: list[str],
+    accent: RGBColor = CYAN,
+    big_stat: str | None = None,
+    title_size: int = 16,
+    body_size: int = 13,
+) -> None:
+    box = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(height))
+    box.adjustments[0] = 0.04
+    box.fill.solid()
+    box.fill.fore_color.rgb = CARD_DARK
+    box.line.color.rgb = accent
+    box.line.width = Pt(1.25)
+
+    strip = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(0.06))
+    strip.fill.solid()
+    strip.fill.fore_color.rgb = accent
+    strip.line.fill.background()
+
+    tb = slide.shapes.add_textbox(Inches(left + 0.22), Inches(top + 0.16), Inches(width - 0.44), Inches(height - 0.26))
     tf = tb.text_frame
     tf.word_wrap = True
-    for idx, line in enumerate(items):
-        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-        p.text = f"• {line}"
-        p.font.size = Pt(size)
-        p.font.color.rgb = SLATE
-        p.space_after = Pt(12)
+    p_idx = 0
+
+    if big_stat:
+        ps = tf.paragraphs[0]
+        ps.text = big_stat
+        ps.font.size = Pt(32)
+        ps.font.bold = True
+        ps.font.color.rgb = accent
+        ps.space_after = Pt(4)
+        p_idx = 1
+
+    pt = tf.paragraphs[0] if p_idx == 0 else tf.add_paragraph()
+    pt.text = title
+    pt.font.size = Pt(title_size)
+    pt.font.bold = True
+    pt.font.color.rgb = WHITE
+    pt.space_after = Pt(6)
+
+    for ln in body_lines:
+        pb = tf.add_paragraph()
+        pb.text = ln
+        pb.font.size = Pt(body_size)
+        pb.font.color.rgb = SLATE_LIGHT
+        pb.space_after = Pt(5)
 
 
 def build_deck() -> Path:
@@ -67,126 +127,270 @@ def build_deck() -> Path:
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
 
-    # Slide 1: Title
+    # SLIDE 1 — Hero Cover
     s1 = prs.slides.add_slide(blank)
-    _style_bg(s1, NAVY)
-    tb = s1.shapes.add_textbox(Inches(0.9), Inches(1.7), Inches(11.5), Inches(3.8))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p0 = tf.paragraphs[0]
-    p0.text = "CoERS IIT Madras Road Safety Hackathon 2027  |  Theme 02"
-    p0.font.size = Pt(18)
-    p0.font.bold = True
-    p0.font.color.rgb = ACCENT
-    p1 = tf.add_paragraph()
-    p1.text = "VRU-Pulse"
-    p1.font.size = Pt(54)
-    p1.font.bold = True
-    p1.font.color.rgb = WHITE
-    p1.space_before = Pt(14)
-    p2 = tf.add_paragraph()
-    p2.text = "Proactive Two-Wheeler & Pedestrian Near-Miss, Night-Visibility & Crossing Risk Intelligence"
-    p2.font.size = Pt(24)
-    p2.font.color.rgb = RGBColor(203, 213, 225)
-    p2.space_before = Pt(10)
-    p3 = tf.add_paragraph()
-    p3.text = "Software-Only Track  •  Pure Python + SQL + YOLOv8n + OpenCV"
-    p3.font.size = Pt(16)
-    p3.font.color.rgb = RGBColor(148, 163, 184)
-    p3.space_before = Pt(28)
+    _bg(s1)
+    tag = s1.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.9), Inches(1.45), Inches(6.9), Inches(0.45))
+    tag.fill.solid()
+    tag.fill.fore_color.rgb = CARD_ALT
+    tag.line.color.rgb = CYAN
+    tp = tag.text_frame.paragraphs[0]
+    tp.alignment = PP_ALIGN.CENTER
+    tp.text = "CoERS IIT MADRAS 2027  ·  THEME 02  ·  SOFTWARE-ONLY TRACK"
+    tp.font.size = Pt(13)
+    tp.font.bold = True
+    tp.font.color.rgb = CYAN
 
-    # Slide 2: Novelty First
+    ht = s1.shapes.add_textbox(Inches(0.9), Inches(2.1), Inches(11.5), Inches(2.3))
+    htf = ht.text_frame
+    htf.word_wrap = True
+    h1 = htf.paragraphs[0]
+    h1.text = "VRU-Pulse"
+    h1.font.size = Pt(62)
+    h1.font.bold = True
+    h1.font.color.rgb = WHITE
+    h2 = htf.add_paragraph()
+    h2.text = "The Safety Layer Navigation Maps Ignore — Vulnerable Road User Intelligence"
+    h2.font.size = Pt(24)
+    h2.font.bold = True
+    h2.font.color.rgb = AMBER
+    h2.space_before = Pt(8)
+    h3 = htf.add_paragraph()
+    h3.text = (
+        "Turning existing dashcam & CCTV clips into evening Safe-Route warnings tonight "
+        "and prioritized road fixes tomorrow — zero new roadside hardware."
+    )
+    h3.font.size = Pt(18)
+    h3.font.color.rgb = SLATE_LIGHT
+    h3.space_before = Pt(14)
+
+    _card(s1, 0.9, 5.15, 3.65, 1.55, "Helmet AI Accuracy", ["171 CC-BY-4.0 crops · 5.6 ms/crop"], EMERALD, "92.1% / 93.7%")
+    _card(s1, 4.85, 5.15, 3.65, 1.55, "Live Safe-Route Gain", ["NH-16 Rasulgarh Bypass vs Fastest"], CYAN, "+54.9 Safety")
+    _card(s1, 8.8, 5.15, 3.65, 1.55, "New Roadside Cost", ["Pure Python + SQL + OSRM/OSM"], AMBER, "₹0 Hardware")
+
+    # SLIDE 2 — Novelty First: Why Existing Tools Miss the Moment
     s2 = prs.slides.add_slide(blank)
-    _style_bg(s2, LIGHT_BG)
-    _add_header(s2, "Novelty First: Why Existing Tools Miss Indian VRU Risk", "SLIDE 2 / 9")
-    _add_bullets(s2, [
-        "Lagging Crash Records (iRAD/Annual Reports): Wait for fatal crashes to accumulate before flagging dangerous crossings.",
-        "Standard Helmet/ANPR AI: Punitive-only, ignore pedestrians, drop low-light frames silently, and miss close-passes.",
-        "VRU-Pulse (Zero New Roadside Hardware): Converts existing CCTV, dashcam, or phone clips into proactive conflict + night-invisibility telemetry.",
-        "Ground-Plane (y2) Depth Alignment Guard: Rejects foreground-to-background perspective false positives without 3D calibration.",
-        "SQL Action Loop: Ranks top-risk crossings via vw_corridor_risk_summary and maps risk signatures to INR-costed fixes.",
-    ], size=19)
+    _bg(s2)
+    _header(s2, "Why Existing Tools Fail Riders & Pedestrians After 6 PM", "Novelty First · CoERS Theme 02", "SLIDE 2 / 9")
+    _card(
+        s2, 0.65, 1.55, 3.8, 5.25,
+        "Standard Maps (Google / Car Nav)",
+        [
+            "• Optimizes strictly for vehicle travel time.",
+            "• Marks fast, unlit 4-lane highways as BRIGHT GREEN after dark.",
+            "• Blind to <0.5m two-wheeler close-passes, headlight glare, and missing zebra crossings.",
+        ],
+        RED, "Speed Only", 18, 14
+    )
+    _card(
+        s2, 4.75, 1.55, 3.8, 5.25,
+        "Standard Helmet / Crash Maps",
+        [
+            "• Crash GIS waits until deaths enter annual reports (iRAD/eDAR).",
+            "• Punitive helmet challan AI ignores close-passes and pedestrians.",
+            "• Silently guesses blindly when night glare blinds cameras.",
+        ],
+        AMBER, "Lagging / Narrow", 18, 14
+    )
+    _card(
+        s2, 8.85, 1.55, 3.8, 5.25,
+        "VRU-Pulse (Direction A Loop)",
+        [
+            "• Extracts real close-pass gaps (m), speed (km/h), & glare from existing clips.",
+            "• Immediately feeds Live Safe-Route Shield to steer riders away tonight.",
+            "• Abstains honestly as 'Unknown' (<0.65 gate) and ranks ₹5k–₹65k permanent fixes.",
+        ],
+        EMERALD, "Active Shield", 18, 14
+    )
 
-    # Slide 3: Problem & Evidence
+    # SLIDE 3 — Problem & Empirical National Evidence
     s3 = prs.slides.add_slide(blank)
-    _style_bg(s3, LIGHT_BG)
-    _add_header(s3, "Problem & Evidence: Protecting India's Most Vulnerable Users", "SLIDE 3 / 9")
-    _add_bullets(s3, [
-        "CoERS 2024 National Statistics: Two-wheeler riders (46.2%) + pedestrians (20.6%) = over two-thirds of road deaths.",
-        "High-Risk Demographic: Road users aged 18–45 account for 66.1% of fatalities across India.",
-        "Ingested Real Open Data in SQLite: 9 public Indian crash/MoRTH CSVs (88 structured SQL rows), including state-wise non-helmet deaths and Tamil Nadu district two-wheeler fatalities.",
-        "Target Scenario: Unlit peri-urban junctions, campus gates, and market roads (6 PM–11 PM) where oncoming glare hides pedestrians and heavy vehicles graze two-wheelers.",
-    ], size=19)
+    _bg(s3)
+    _header(s3, "Evidence: Protecting Two-Wheelers & Pedestrians in India", "Problem Magnitude · Data Grounded", "SLIDE 3 / 9")
+    _card(s3, 0.65, 1.55, 5.85, 2.35, "Vulnerable Road User Share", ["Two-wheeler riders (46.2%) + Pedestrians (20.6%) across CoERS 2024 national stats."], AMBER, "> 2/3 Fatalities")
+    _card(s3, 6.8, 1.55, 5.85, 2.35, "Young Commuter Demographic", ["Road users aged 18–45 bear 66.1% of fatal road trauma (college riders, gig workers)."], RED, "66.1% Aged 18–45")
+    _card(
+        s3, 0.65, 4.15, 5.85, 2.65,
+        "MoRTH Time & Weather Lethality Proof (data/raw/)",
+        [
+            "• 6 PM – 9 PM (18–21 hrs) is the deadliest window: 85,686 crashes (1.24× daytime 3h avg).",
+            "• Fog / Low-Visibility crash lethality reaches 41.10% vs 30.19% clear (1.361× deadlier).",
+            "• Empirically calibrates Safe-Route night penalty directly from public Indian crash CSVs.",
+        ],
+        CYAN, "1.36× Night Risk"
+    )
+    _card(
+        s3, 6.8, 4.15, 5.85, 2.65,
+        "Why Unlit Arterials Need Immediate Routing Protection",
+        [
+            "• Real Indian CSV records confirm 35,975 annual non-helmet deaths (21,095 riders + 14,880 pillions).",
+            "• Waiting 12 months for PWD streetlight tenders leaves riders unprotected tonight.",
+            "• Live Safe-Route warnings act as a free helping hand before physical upgrades arrive.",
+        ],
+        EMERALD, "35,975 Lives/Yr"
+    )
 
-    # Slide 4: Solution & Architecture
+    # SLIDE 4 — Direction A Hero: Live Safe-Route Shield
     s4 = prs.slides.add_slide(blank)
-    _style_bg(s4, LIGHT_BG)
-    _add_header(s4, "Solution Architecture: Python + SQL 5-View Platform", "SLIDE 4 / 9")
-    _add_bullets(s4, [
-        "1. Video & Visibility Engine (cv_analyzer.py + visibility.py): YOLOv8n + SimpleTrackAssigner + fine-tuned helmet_yolov8.pt detects 2W, pedestrians, & vehicles while scoring luminance, glare, and rain blur.",
-        "2. Depth Guard & Meter Calibration (conflict_math.py + calibration.py): Ground-plane y2 guard, bicycle/motorcycle separation, and 4-point homography / vehicle-scale meter & km/h clearance estimation.",
-        "3. Normalized SQLite Database (sql/schema.sql): 8 tables + 3 views (vw_corridor_risk_summary, vw_lighting_conflict_breakdown, vw_pilot_impact_comparison) integrating OSM crossings & Indian crash CSVs.",
-        "4. 5-Tab Streamlit Dashboard (app.py): Hotspot Map, Video Analyzer (with Baseline vs Post-Intervention pilot tagging), Cost Planner & 1-Click Audit Export, Rule-02 Failure Audit, and Live SQL Console.",
-    ], size=16)
+    _bg(s4)
+    _header(s4, "Live Safe-Route Shield: Real OpenStreetMap Route Proof", "Direction A · Helping Riders Tonight", "SLIDE 4 / 9")
+    _card(
+        s4, 0.65, 1.55, 6.1, 2.55,
+        "Standard Maps Fastest Route · Bhubaneswar (NH-16)",
+        [
+            "• 8.8 min · 6.59 km — marked Green for cars, but passes unlit NH-16 Rasulgarh.",
+            "• Intersects 109 CV detections, blinding glare, & 78 near-misses.",
+            "• Result: High Dusk/Night Risk (Looks Fast, Deadliest for 2W).",
+        ],
+        RED, "Safety 41.1 / 100"
+    )
+    _card(
+        s4, 6.95, 1.55, 5.7, 2.55,
+        "VRU-Pulse Safe Route · Inner Bypass (OSRM)",
+        [
+            "• 13.8 min · 8.47 km (+5.0 min) — real drivable Mancheswar road via OSRM.",
+            "• Avoids NH-16 glare pinch-point cleanly (+54.9 safety score gain).",
+            "• Single-highway stretches (Pipili NH-316) switch to 300m Spoken Cautions.",
+        ],
+        EMERALD, "Safety 96.0 / 100"
+    )
+    _card(
+        s4, 0.65, 4.35, 12.0, 2.45,
+        "Verified Across 4 Indian Corridors (Live OSRM + SQLite Hazard Scoring)",
+        [
+            "• Bengaluru Silk Board ORR: Identifies inner bypass (96.0/100 in 7.2 min) over cutting 24m across Silk Board (16.0/100 in 7.3 min).",
+            "• Chennai IITM Taramani Link: Alternate corridor boosts safety from 79.7 to 96.0/100 for just +0.3 min (9.8 vs 10.1 min).",
+            "• Uses OpenStreetMap OSRM geometry cached in data/routes_cache.json for zero-lag offline + online reliability.",
+        ],
+        CYAN, None, 17, 14
+    )
 
-    # Slide 5: Current Stage & Real Results + Keyframes
+    # SLIDE 5 — Working CV Proof & Real Keyframes
     s5 = prs.slides.add_slide(blank)
-    _style_bg(s5, LIGHT_BG)
-    _add_header(s5, "Working PoC & Rule-02 Honest Audit (Real Road Footage)", "SLIDE 5 / 9")
+    _bg(s5)
+    _header(s5, "Computer Vision Proof & Ground-Plane Physics (Real Footage)", "Working PoC · Rule-02 Audit", "SLIDE 5 / 9")
     kf1 = DATA_DIR / "outputs" / "session_17_keyframe_1_f246.jpg"
     kf2 = DATA_DIR / "outputs" / "session_13_keyframe_1_f556.jpg"
     if kf1.exists():
-        s5.shapes.add_picture(str(kf1), Inches(0.6), Inches(1.35), width=Inches(5.8))
+        s5.shapes.add_picture(str(kf1), Inches(0.65), Inches(1.45), width=Inches(5.85))
     if kf2.exists():
-        s5.shapes.add_picture(str(kf2), Inches(6.85), Inches(1.35), width=Inches(5.8))
-    _add_bullets(s5, [
-        "Fine-Tuned Helmet Model (CC-BY-4.0, 171 Held-Out Crops): 92.07% Day acc (86.3% prec) & 93.67% Low-Light/Blur acc (91.1% prec) at 5.6 ms/crop vs. 59.9% / 0% heuristic precision; 16/16 pytest passing.",
-        "Metric Video Proof & Rule-02 Honesty: yt_indian_footpath_road.mp4 logged 109 CV events (Close-Pass avg ~0.41m, Crossing avg ~0.92m @ 18.4 km/h); ambiguous dark/blurry crops abstain as 'Unknown' (<0.65 gate).",
-    ], left=0.6, top=4.95, width=12.1, height=2.2, size=15)
+        s5.shapes.add_picture(str(kf2), Inches(6.82), Inches(1.45), width=Inches(5.85))
+    _card(
+        s5, 0.65, 4.95, 5.85, 1.95,
+        "yt_indian_footpath_road.mp4 (Session #17)",
+        [
+            "• 220 frames analyzed -> 109 real CV_VIDEO events logged (102.9 ms CPU).",
+            "• 47 No-Helmet flags, 34 Crossing-Conflicts (0.92m @ 18.4 km/h), 19 Close-Passes (avg 0.41m).",
+        ],
+        CYAN, None, 15, 13
+    )
+    _card(
+        s5, 6.82, 4.95, 5.85, 1.95,
+        "Depth Guard, Bicycle Separation & Custom Indian Schema",
+        [
+            "• Ground-plane (y2) depth guard rejects footbridge-to-road false alarms (Mumbai CC0 clip).",
+            "• intel_person_bicycle_car.mp4 -> 0 false helmet alerts on bicycles; supports IDD autorickshaw.",
+        ],
+        EMERALD, None, 15, 13
+    )
 
-    # Slide 6: Road Safety Impact
+    # SLIDE 6 — Honest Accuracy & Rule-02 Failure Bounds
     s6 = prs.slides.add_slide(blank)
-    _style_bg(s6, LIGHT_BG)
-    _add_header(s6, "Measurable Road Safety Impact", "SLIDE 6 / 9")
-    _add_bullets(s6, [
-        "Proactive Risk Index (0–100): SQL view combines near-miss density, low-light exposure, historical 2W/pedestrian deaths, and missing streetlights/zebra crossings.",
-        "Before-vs-After Evaluation: Authorities log video audits before and after installing lighting or tabletop crossings to quantify close-pass and conflict severity drops.",
-        "Protects 18–45 Commuters & Pedestrians: Focuses limited municipal budgets on the top 10% highest-conflict junctions before crashes occur.",
-    ], size=19)
+    _bg(s6)
+    _header(s6, "Measured Helmet AI Benchmarks & Honest Failure Bounds", "CoERS Rule 02 Compliance", "SLIDE 6 / 9")
+    _card(s6, 0.65, 1.55, 3.8, 2.35, "Daylight Held-Out Crops", ["86.27% precision · 88.00% recall", "vs 59.87% / 38.81% heuristic · 5.64 ms"], EMERALD, "92.07% Acc")
+    _card(s6, 4.75, 1.55, 3.8, 2.35, "Low-Light / Dusk-Blur Crops", ["91.11% precision · 92.40% coverage", "vs 0.0% heuristic precision · 5.57 ms"], CYAN, "93.67% Acc")
+    _card(s6, 8.85, 1.55, 3.8, 2.35, "Honest Abstention Gate", ["Ambiguous dark/tiny (<18px) head crops", "report Unknown instead of false challans"], AMBER, "Unknown <0.65")
+    _card(
+        s6, 0.65, 4.15, 12.0, 2.65,
+        "Explicitly Documented Computer Vision Limitations (Zero Overclaiming)",
+        [
+            "1. Unshielded Headlight Bloom (>240 intensity): Saturates adjacent dark-clothed pedestrians, reducing night COCO person recall.",
+            "2. Severe Rain / Motion Blur (Laplacian < 45): Softens box boundaries; stress-tested in Tab 4 (2.89–3.09 ms/frame visibility latency).",
+            "3. Monocular Scale & Missing Indian Classes: Auto-scale uses 3.5m IRC lane width; full auto_rickshaw detection requires GPU training (Colab notebook ready).",
+        ],
+        RED, None, 17, 14
+    )
 
-    # Slide 7: Feasibility, Cost & Adoption
+    # SLIDE 7 — Architecture & 4-Tab User Flow
     s7 = prs.slides.add_slide(blank)
-    _style_bg(s7, LIGHT_BG)
-    _add_header(s7, "Feasibility, Unit Cost & Pilot Deployers", "SLIDE 7 / 9")
-    _add_bullets(s7, [
-        "Software Cost: ₹0 roadside hardware when reusing existing Smart City ICCC CCTV or smartphone dashcam surveys (~₹2,000–₹5,000/month cloud or existing municipal PC).",
-        "Targeted Physical Interventions Ranked in SQL: Solar LED beacons & chevrons (₹35k, PWD/Municipal), Raised tabletop crossing + rumble strips (₹65k, NHAI/Municipal), 18–45 Campus helmet/visibility drives (₹15k, Police/Campus), Peak-hour CCTV monitoring (₹5k, ICCC).",
-        "Offline-Capable: Runs locally with SQLite + cached yolov8n.pt weights (6.2 MB).",
-    ], size=18)
+    _bg(s7)
+    _header(s7, "End-to-End Architecture: Pure Python + SQLite + Streamlit", "Technical Soundness · 19/19 Tests", "SLIDE 7 / 9")
+    _card(s7, 0.65, 1.65, 2.8, 4.85, "1. Video AI Core", ["• YOLOv8n + SimpleTrackAssigner", "• Fine-tuned YOLOv8n-cls", "• 4-Pt Homography & 3.5m Scale", "• Luminance, Glare & Blur"], CYAN, "STEP 01")
+    _card(s7, 3.72, 1.65, 2.8, 4.85, "2. Safe-Route Engine", ["• Real OSRM Road Polylines", "• Cached OSM Offline Fallback", "• MoRTH 1.36× Dark Weights", "• 300m Blind-Spot Advisories"], EMERALD, "STEP 02")
+    _card(s7, 6.79, 1.65, 2.8, 4.85, "3. SQLite Telemetry", ["• 8 Normalized Tables", "• 3 Risk & Impact SQL Views", "• 88 Crash CSV Rows + OSM", "• Baseline vs Post Audit .md"], AMBER, "STEP 03")
+    _card(s7, 9.86, 1.65, 2.82, 4.85, "4. Modern 4-Tab UI", ["• 1. Analyze Road Video", "• 2. Live Safe-Route Shield", "• 3. Fixes, Impact & Map", "• 4. AI Limits & SQL Audit"], WHITE, "STEP 04")
 
-    # Slide 8: Scalability Roadmap
+    # SLIDE 8 — Before/After Impact, Deployers & Scalability
     s8 = prs.slides.add_slide(blank)
-    _style_bg(s8, LIGHT_BG)
-    _add_header(s8, "Scalability Roadmap (Jan 2027 Onward)", "SLIDE 8 / 9")
-    _add_bullets(s8, [
-        "Phase 1 (Jan 2027): Field pilot across 5–10 high-risk crossings in Odisha/Tamil Nadu using existing CCTV & handheld road clips.",
-        "Phase 2 (Q2 2027): Fine-tune custom YOLOv8 Indian helmet & night-pedestrian weights on IDD / Odisha datasets (drop-in models/helmet_yolov8.pt).",
-        "Phase 3 (Statewide): Migrate SQLite schema to PostgreSQL/PostGIS and align export schemas with MoRTH/CoERS iRAD & eDAR workflows.",
-    ], size=19)
+    _bg(s8)
+    _header(s8, "Pilot Proof, Zero-Wait Impact & Scalability Roadmap", "Feasibility · Rule 04 Deployers", "SLIDE 8 / 9")
+    _card(
+        s8, 0.65, 1.55, 5.85, 2.55,
+        "Live SQL Pilot Comparison (CORR_OD_NH16)",
+        [
+            "• Baseline (Session 17 + seed): 159 events (0.51 / 100 frames).",
+            "• Post-Intervention (Session 22): 0 conflicts (0.00 / 100f) -> -100.0% rate drop.",
+            "• Exports Engineering Audit + 18–45 Campus Behavioral Brief (.md).",
+        ],
+        EMERALD, "-100.0% Rate"
+    )
+    _card(
+        s8, 6.8, 1.55, 5.85, 2.55,
+        "Deployers & Low-Cost Upgrade Ranking",
+        [
+            "• Commuters & Delivery Fleets (₹0 tonight via Safe-Route Shield).",
+            "• Smart City ICCC / Traffic Police (₹5k peak monitoring; ₹15k campus drives).",
+            "• PWD / Municipal / NHAI (₹35k solar beacons; ₹65k tabletop crossings).",
+        ],
+        AMBER, "₹0 to ₹65k"
+    )
+    _card(
+        s8, 0.65, 4.35, 3.8, 2.45,
+        "Phase 1 · Jan 2027",
+        ["Pilot on 5–10 high-risk Odisha / Chennai junctions using campus bus & ICCC CCTV clips."],
+        CYAN, "5–10 Crossings"
+    )
+    _card(
+        s8, 4.75, 4.35, 3.8, 2.45,
+        "Phase 2 · Q2 2027",
+        ["Train Colab T4 multi-class IDD weights (autorickshaw, rider) into models/indian_vru_yolov8.pt."],
+        EMERALD, "Full Indian CV"
+    )
+    _card(
+        s8, 8.85, 4.35, 3.8, 2.45,
+        "Phase 3 · Statewide",
+        ["PostgreSQL + PostGIS corridor feeds integrated with MoRTH/CoERS iRAD & Sanjaya."],
+        AMBER, "iRAD Sync"
+    )
 
-    # Slide 9: Team & Credits
+    # SLIDE 9 — Team & Rule-01 Attribution
     s9 = prs.slides.add_slide(blank)
-    _style_bg(s9, NAVY)
-    _add_header(s9, "Solo Builder & Open-Source Attribution (Rule 01)", "SLIDE 9 / 9")
-    _add_bullets(s9, [
-        "Team: Solo Student Builder (End-to-End Python, SQL, Computer Vision & Streamlit UI).",
-        "Models & Libraries: Ultralytics YOLOv8n + Custom Fine-Tuned YOLOv8n-cls Helmet Classifier (models/helmet_yolov8.pt), OpenCV, Streamlit, Folium, Plotly, SQLite, Pandas, Pytest.",
-        "Open Data Credits: shravya11/bike-helmet-dataset (CC-BY-4.0), OpenStreetMap contributors (ODbL), Wikimedia Commons (CC0 Street in Mumbai), Intel IoT DevKit (Apache-2.0), public Indian/TN crash CSVs, and user test clip (Roam Frame).",
-    ], size=18)
-    for shape in s9.shapes:
-        if shape.has_text_frame and shape.top > Inches(1.2):
-            for p in shape.text_frame.paragraphs:
-                p.font.color.rgb = RGBColor(226, 232, 240)
+    _bg(s9)
+    _header(s9, "Solo Builder, Open-Source Stack & Rule-01 Credits", "Verification & Attribution", "SLIDE 9 / 9")
+    _card(
+        s9, 0.65, 1.6, 5.85, 5.05,
+        "Verified Engineering & Reproducibility",
+        [
+            "• Builder: Solo Student Developer (Python + SQL + Computer Vision + Remotion).",
+            "• Automated Quality: 19 / 19 pytest passing + Streamlit AppTest clean (0 exceptions).",
+            "• Offline Ready: Runs locally on CPU via uv / .venv with cached SQLite, OSRM routes & YOLO weights.",
+            "• GitHub Repo: github.com/akssraw/vru-pulse-coers-2027",
+        ],
+        CYAN, "19 / 19 Tests"
+    )
+    _card(
+        s9, 6.8, 1.6, 5.85, 5.05,
+        "Mandatory Rule-01 Open Data & License Credits",
+        [
+            "• Models & Libraries: Ultralytics YOLOv8n & YOLOv8n-cls, OpenCV, Streamlit, Folium, Plotly, SQLite, Pytest.",
+            "• Helmet Dataset: shravya11/bike-helmet-dataset (CC-BY-4.0).",
+            "• Maps & Routing: OpenStreetMap contributors (ODbL) & OSRM public routing.",
+            "• Public Crash Stats: MoRTH 2017 & Tamil Nadu Police open CSVs (data/raw/).",
+            "• Sample Clips: Wikimedia Commons Street_in_Mumbai_01 (CC0), Intel IoT DevKit (Apache-2.0), Roam Frame clip.",
+        ],
+        EMERALD, "100% Credited"
+    )
 
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     prs.save(str(OUTPUT_PPTX))
@@ -195,4 +399,4 @@ def build_deck() -> Path:
 
 if __name__ == "__main__":
     out = build_deck()
-    print("Generated pitch deck:", out)
+    print("Generated modernized pitch deck:", out)

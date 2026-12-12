@@ -1,0 +1,21 @@
+{
+  "name": "vru-pulse-demo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Animated 2D-character over 3D-perspective CoERS 2027 demo video studio for VRU-Pulse",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:intro": "remotion render src/index.ts ProblemIntro out/01_problem_intro_20s.mp4",
+    "render:outro": "remotion render src/index.ts ImpactOutro out/03_impact_outro_30s.mp4",
+    "render:full": "remotion render src/index.ts FullDemo2Min out/VRU_Pulse_CoERS_2027_Demo.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.549",
+    "typescript": "7.0.2"
+  }
+}

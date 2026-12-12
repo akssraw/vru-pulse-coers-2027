@@ -12,6 +12,7 @@ This project was built so you can run everything with simple terminal commands�
   * `cv_analyzer.py` — Runs the YOLOv8 AI detector on real `.mp4` videos and saves detections into SQLite.
   * `database.py` & `sql/schema.sql` — Your SQLite SQL database tables and analytical ranking views.
 * `scripts/` — One-line helper scripts (`init_db.py`, `analyze_video.py`, `run_benchmarks.py`).
+* `demo_video/` — Remotion animated video studio generating your 20s Problem Intro & 30s Impact Outro (`out/`) plus `stitch_full_demo.bat` to combine them around your 70s live dashboard capture.
 * `docs/` — Your ready-to-use Idea Submission text, 9-slide Pitch Deck outline, and 2-minute Demo Video script.
 
 ---
@@ -48,6 +49,6 @@ Right now, the database starts with clearly labeled **Synthetic Demo** runs so a
 - [ ] Run `.\.venv\Scripts\python.exe -m pytest -v` (or `run_tests.bat`) and confirm all tests pass.
 - [ ] Run at least 1 real `.mp4` clip in Tab 2 so judges see live `CV_VIDEO` annotations.
 - [ ] Create a public GitHub repository, commit all code (`.gitignore` already excludes `.venv/` and `.db` temp files—keep `README.md`, `sql/`, `src/`, `scripts/`, `tests/`, `app.py`, `pyproject.toml`, `requirements.txt`).
-- [ ] Record your **≤ 2-minute screen recording** using OBS Studio or Windows Clipchamp following `docs/DEMO_VIDEO_SCRIPT.md`.
+- [ ] Record your **70-second live Streamlit screen recording** using OBS Studio or Windows Clipchamp (`Hotspot Map` -> `Video Conflict Analyzer` -> `Interventions` -> `Rule-02 Failure Audit`), save it as `demo_video\public\working_demo_70s.mp4`, and run `demo_video\stitch_full_demo.bat` to splice your animated 20s Intro + 70s live repo proof + 30s Outro into `demo_video\out\VRU_Pulse_CoERS_2027_Demo.mp4`.
 - [ ] Build your **≤ 10-slide PDF/PPTX deck** using `docs/PITCH_DECK_OUTLINE.md`.
 - [ ] Submit Idea text (`docs/IDEA_SUBMISSION_DRAFT.md`), GitHub repo URL, Demo Video, and Pitch Deck on Unstop before **20 December 2026**.

@@ -1,0 +1,13 @@
+{
+  "source": "MoRTH 2017 Time, Weather & Non-Helmet CSVs (data/raw/)",
+  "clear_crash_lethality_pct": 30.19,
+  "fog_low_vis_lethality_pct": 41.1,
+  "adverse_weather_lethality_pct": 34.13,
+  "dark_visibility_multiplier": 1.361,
+  "evening_18_21_crashes": 85686,
+  "daytime_3h_avg_crashes": 69257,
+  "evening_night_6pm_12am_share_pct": 29.09,
+  "evening_surge_multiplier": 1.237,
+  "pedestrian_no_zebra_multiplier": 1.25,
+  "annual_non_helmet_deaths_dataset": 35975
+}
